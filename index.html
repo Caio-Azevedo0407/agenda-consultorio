@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5f5b">
 <title>Agenda do Consultório</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icone.svg">
-<link rel="apple-touch-icon" href="icone.svg">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
 <script src="config.js"></script>
 <style>
 :root{
@@ -103,6 +103,49 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 140px}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:10px 16px;border-radius:12px;z-index:40;font-size:16px;max-width:92vw}
 .vazio{color:var(--suave);text-align:center;padding:30px 10px}
 .oculto{display:none!important}
+
+/* ===== visual 2 (modelo do ChatGPT, 17/12/2026) ===== */
+:root{--ouro:#c9a45c;--verde-esc:#145555;--sombra:0 1px 2px rgba(20,60,60,.06),0 3px 10px rgba(20,60,60,.08)}
+.ic{display:inline-block;width:1.1em;height:1.1em;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;vertical-align:-.18em;flex:none}
+header{background:linear-gradient(135deg,var(--verde-esc),#1f6a64);padding:12px 14px 0;box-shadow:none}
+.topo{padding-bottom:12px;border-bottom:1px solid #c9a45c55}
+.topo h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:22px;letter-spacing:.2px;display:flex;align-items:center;gap:12px}
+.topo h1::before{content:"";width:28px;height:28px;background:var(--ouro);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat;flex:none;padding-right:0}
+nav.abas{background:var(--fundo);margin:0 -14px;padding:10px max(10px, calc(50% - 538px)) 4px;gap:8px}
+nav.abas button{background:#fff;color:var(--tinta);border:0;border-radius:12px;box-shadow:var(--sombra);padding:10px 6px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;border-bottom:0;position:relative}
+nav.abas button::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;flex:none}
+nav.abas button[data-aba=agenda]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E")} nav.abas button[data-aba=pacientes]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5'/%3E%3Cpath d='M16 4.5a3.2 3.2 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.5 3.6 5.2'/%3E%3C/svg%3E")} nav.abas button[data-aba=pendencias]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 4V3h6v1M8.5 13l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}
+nav.abas button.ativa{background:linear-gradient(135deg,var(--verde-esc),#1f6a64);color:#fff;box-shadow:inset 0 -3px 0 var(--ouro),var(--sombra)}
+.cont{background:var(--ouro);color:#fff;font-weight:700;margin-left:0}
+.navdia .titulo{font-family:Georgia,"Times New Roman",serif;font-size:24px;display:flex;align-items:center;gap:10px}
+.navdia .titulo::before{content:"";width:26px;height:26px;background:var(--verde);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center/contain no-repeat;flex:none}
+.bt{box-shadow:var(--sombra);border-color:#e6e2d8;font-weight:600}
+#ant,#prox{background:var(--verde);border-color:var(--verde);color:#fff;font-size:22px;padding:6px 14px}
+#modo,#btBloq{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+#modo::before,#btBloq::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;flex:none}
+#modo{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E")} #btBloq{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E")}
+.slot{background:#fff;box-shadow:var(--sombra);border-radius:14px;min-height:60px}
+.slot.livre{background:#fff;border:0;box-shadow:var(--sombra)}
+.slot.livre .corpo{font-style:italic}
+.slot .hora{color:var(--tinta);font-size:22px;font-weight:800;border-right:0;position:relative}
+.slot .hora::after{content:"";position:absolute;right:0;top:22%;bottom:22%;width:2px;border-radius:2px;background:var(--ouro)}
+.slot.bloq .hora::after{background:#bdb8ac}
+.cons .nome{font-weight:700}
+button.cons[data-id]{padding-right:26px;position:relative}
+button.cons[data-id]::after{content:"";position:absolute;right:2px;top:50%;width:16px;height:16px;margin-top:-8px;background:var(--suave);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat}
+.chip{font-weight:600}
+.chip.confirmada{background:var(--ok);color:#fff;display:inline-flex;align-items:center;gap:5px}
+.chip.confirmada::before{content:"";width:14px;height:14px;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}
+.chip.agendada{background:#6f7675;color:#fff}
+.mic{background:radial-gradient(circle at 35% 30%,#2a7a73,var(--verde-esc));box-shadow:0 0 0 4px var(--ouro),0 8px 22px rgba(20,85,85,.45)}
+.novo{background:linear-gradient(135deg,var(--verde-esc),#1f6a64);border:0;border-radius:16px;font-size:20px;padding:12px 20px;box-shadow:0 6px 18px rgba(20,85,85,.35)}
+.semana .dia h3{font-family:Georgia,"Times New Roman",serif}
+@media (max-width:600px){
+  .topo h1{font-size:19px} .navdia .titulo{font-size:19px}
+  nav.abas button{font-size:15px;gap:5px;padding:9px 4px} nav.abas button::before{width:17px;height:17px}
+  .navdia{gap:6px} .navdia .bt{padding:8px 8px;font-size:16px} #modo::before,#btBloq::before{width:16px;height:16px}
+}
+@media (max-width:370px){ nav.abas button::before,#modo::before,#btBloq::before{display:none} }
 </style>
 </head>
 <body>
