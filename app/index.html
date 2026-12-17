@@ -462,10 +462,10 @@ async function desenharPendencias(){
   if (est){
     const quando = (v) => v ? new Date(String(v).split(" ")[0]) : null;
     const hrs = (d) => d ? (Date.now()-d.getTime())/3.6e6 : Infinity;
-    if (est.envio_ativo!=="sim") alertas.push("Lembretes por WhatsApp ainda desligados (falta concluir a parte da Meta).");
+    // envio desligado é escolha (WhatsApp entra depois): não vira alerta para a secretária
     if (hrs(quando(est.ultima_rodada)) > 3) alertas.push("A rotina de lembretes não roda há mais de 3 horas. Avise o Caio.");
     if (hrs(quando(est.ultimo_backup)) > 36) alertas.push("O backup diário está atrasado. Avise o Caio.");
-    else if (est.ultimo_backup && !/drive=ok/.test(est.ultimo_backup)) alertas.push("A cópia do backup no Google Drive não está saindo. Avise o Caio.");
+    else if (est.ultimo_backup && /drive=erro/.test(est.ultimo_backup)) alertas.push("A cópia do backup no Google Drive não está saindo. Avise o Caio.");
   }
   $("#listaPend").innerHTML = alertas.map(a=>`<div class="aviso">${esc(a)}</div>`).join("") + pend.map(({c,motivo}) => { const p=partes(new Date(c.inicio));
     return `<div class="cartao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
