@@ -179,6 +179,14 @@ const dataHora = (iso, hhmm) => new Date(`${iso}T${hhmm}:00-03:00`);
 function somaDias(iso, n){ const d = dataHora(iso,"12:00"); d.setUTCDate(d.getUTCDate()+n); return partes(d).iso; }
 function diaSemana(iso){ return dataHora(iso,"12:00").getUTCDay(); }
 function nomeDia(iso){ const p = partes(dataHora(iso,"12:00")); return `${p.semana}, ${p.br}`; }
+// Feriados nacionais fixos, Sexta-feira Santa e 9 de julho (SP). Os municipais ficam na config do servidor.
+function pascoa(ano){ const a=ano%19,b=Math.floor(ano/100),c=ano%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+  i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;
+  return `${ano}-${String(mes).padStart(2,"0")}-${String(dia).padStart(2,"0")}`; }
+const FERIADOS_FIXOS = {"01-01":"Confraternização Universal","04-21":"Tiradentes","05-01":"Dia do Trabalho","07-09":"Revolução Constitucionalista (SP)",
+  "09-07":"Independência","10-12":"Nossa Senhora Aparecida","11-02":"Finados","11-15":"Proclamação da República","11-20":"Consciência Negra","12-25":"Natal"};
+function feriado(iso){ if (FERIADOS_FIXOS[iso.slice(5)]) return FERIADOS_FIXOS[iso.slice(5)];
+  return iso===somaDias(pascoa(Number(iso.slice(0,4))),-2) ? "Sexta-feira Santa" : null; }
 function minutos(hhmm){ const [h,m]=hhmm.split(":").map(Number); return h*60+m; }
 function hhmm(min){ return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); }
 function horaBonita(h){ const [a,b]=h.split(":"); return `${Number(a)}h${b==="00"?"":b}`; }
@@ -320,7 +328,9 @@ async function desenharAgenda(){
         ${aqui.map(linhaConsulta).join("")}${ativas.length?"":`<button class="cons" data-novo="${h}"><span>livre — tocar para marcar</span></button>`}</div></div>`;
     });
     const fora = cs.filter(c=>!usadas.has(c.id)).map(c => `<div class="slot"><div class="hora">${horaBonita(partes(new Date(c.inicio)).hora)}</div><div class="corpo">${linhaConsulta(c)}</div></div>`);
-    const dom = diaSemana(dia)===0 ? `<div class="aviso">Domingo. Confira se há atendimento.</div>` : "";
+    const fer = feriado(dia);
+    const dom = fer ? `<div class="aviso">Feriado: ${fer}. Confira se há atendimento.</div>`
+      : diaSemana(dia)===0 ? `<div class="aviso">Domingo. Confira se há atendimento.</div>` : "";
     el.innerHTML = dom + `<div class="lista">${linhas.join("")}${fora.join("")}</div>`;
     el.querySelectorAll("[data-novo]").forEach(b => b.onclick = () => formConsulta({ data:dia, hora:b.dataset.novo }));
   }
