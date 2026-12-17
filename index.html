@@ -60,7 +60,7 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 140px}
 .aviso{background:var(--alerta-claro);color:#6b3a0c;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:16px}
 .cartao{background:var(--papel);border-radius:var(--raio);box-shadow:var(--sombra);padding:14px}
 /* semana */
-.semana{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .semana .dia{background:var(--papel);border-radius:var(--raio);box-shadow:var(--sombra);padding:8px;min-height:160px}
 .semana .dia h3{margin:0 0 6px;font-size:15px;text-transform:capitalize;color:var(--verde)}
 .semana .dia.hoje{outline:2px solid var(--verde)}
@@ -68,6 +68,11 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 140px}
 .semana .item.confirmada{background:var(--ok-claro)} .semana .item.remarcar{background:var(--alerta-claro)}
 .semana .item.cancelada{text-decoration:line-through;opacity:.6}
 @media (max-width:760px){.semana{grid-template-columns:1fr 1fr}}
+.slot.bloq{background:repeating-linear-gradient(135deg,#ecebe6 0 10px,#e4e2dc 10px 20px);box-shadow:none}
+.slot.bloq .hora{color:var(--suave)}
+.bloqtxt{color:var(--suave);font-weight:600}
+.semana .bloq{font-size:13px;color:var(--suave);background:#ecebe6;border-radius:8px;padding:4px 7px;margin-bottom:5px}
+.itbloq{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--papel);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 /* pacientes */
 .busca{width:100%;padding:12px 14px;border:1px solid var(--linha);border-radius:12px;background:#fff;margin-bottom:10px}
 .pac{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--papel);border-radius:12px;box-shadow:var(--sombra);padding:12px 14px;border:0;text-align:left;width:100%}
@@ -122,6 +127,7 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 140px}
       <button class="bt" id="hoje">Hoje</button>
       <button class="bt" id="prox" aria-label="Próximo">›</button>
       <button class="bt" id="modo">Semana</button>
+      <button class="bt" id="btBloq">Bloquear</button>
     </div>
     <div id="agenda"></div>
   </section>
@@ -138,7 +144,7 @@ main{max-width:1100px;margin:0 auto;padding:14px 12px 140px}
   </section>
 
   <section id="aba-pendencias" class="oculto">
-    <p class="mini" style="margin-top:0">Consultas dos próximos 30 dias que precisam de você: paciente sem cadastro ou sem telefone (a mensagem não sai), mensagem que falhou, ou paciente que pediu para remarcar.</p>
+    <p class="mini" style="margin-top:0">Consultas dos próximos 30 dias que precisam de você: paciente sem cadastro ou sem telefone (a mensagem não sai), mensagem que falhou, paciente que pediu para remarcar, ou consulta que caiu num horário bloqueado.</p>
     <div class="lista" id="listaPend"></div>
   </section>
 </main>
@@ -224,6 +230,9 @@ function lojaDemo(){
     async salvarPaciente(p){ const d=ler(); p.id ||= uid(); const i=d.pacientes.findIndex(x=>x.id===p.id);
       i>=0? d.pacientes[i]={...d.pacientes[i],...p} : d.pacientes.push(p); gravar(d); return p; },
     async falhas(){ return []; },
+    async bloqueios(){ return ler().bloqueios || []; },
+    async salvarBloqueio(b){ const d=ler(); d.bloqueios ||= []; b.id ||= uid(); d.bloqueios.push(b); gravar(d); return b; },
+    async apagarBloqueio(id){ const d=ler(); d.bloqueios=(d.bloqueios||[]).filter(b=>b.id!==id); gravar(d); },
     async ia(){ throw new Error("demo"); },
     async tudo(){ return ler(); },
     ouvir(f){ ouvintes.push(f); },
@@ -249,8 +258,12 @@ async function lojaSupabase(){
       return ok(await sb.from("pacientes").insert(x).select().single()); },
     async falhas(){ return ok(await sb.from("mensagens").select("consulta_id, erro, criado_em").eq("situacao","falhou")); },
     async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
-    async tudo(){ return { pacientes: await this.pacientes(), consultas: ok(await sb.from("consultas").select("*")) }; },
+    async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
+    async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
+    async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
+    async tudo(){ return { pacientes: await this.pacientes(), consultas: ok(await sb.from("consultas").select("*")), bloqueios: await this.bloqueios() }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
+      .on("postgres_changes",{event:"*",schema:"public",table:"bloqueios"},f)
       .on("postgres_changes",{event:"*",schema:"public",table:"pacientes"},f).subscribe(); },
   };
 }
@@ -258,7 +271,68 @@ async function lojaSupabase(){
 // =====================================================================
 // ESTADO E TELAS
 // =====================================================================
-let loja, dia = hojeISO(), modoSemana = false, abaAtual = "agenda", cachePac = [];
+let loja, dia = hojeISO(), modoSemana = false, abaAtual = "agenda", cachePac = [], cacheBloq = [];
+
+// ---------- bloqueios de agenda ----------
+const DIAS_SEM = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+const hm = (t) => t ? String(t).slice(0,5) : null;   // "13:00:00" -> "13:00"
+function bloqueiosDoDia(iso){
+  return cacheBloq.filter(b => b.tipo==="pontual"
+    ? iso >= b.data_ini && iso <= (b.data_fim || b.data_ini)
+    : diaSemana(iso)===Number(b.dia_semana) && (!b.data_ini || iso>=b.data_ini) && (!b.data_fim || iso<=b.data_fim));
+}
+// motivo do bloqueio que cobre [hora, hora+dur) nesse dia, ou null
+function bloqueioEm(iso, hora, dur=DUR){
+  const ini=minutos(hora), fim=ini+dur;
+  const b = bloqueiosDoDia(iso).find(b => !b.hora_ini || (ini < minutos(hm(b.hora_fim)) && fim > minutos(hm(b.hora_ini))));
+  return b ? (b.motivo || "Bloqueado") : null;
+}
+function diaTodoBloqueado(iso){ const b = bloqueiosDoDia(iso).find(b => !b.hora_ini); return b ? (b.motivo || "Dia bloqueado") : null; }
+function descBloqueio(b){
+  const faixa = b.hora_ini ? `das ${horaBonita(hm(b.hora_ini))} às ${horaBonita(hm(b.hora_fim))}` : "dia todo";
+  const br = (iso) => iso.split("-").reverse().join("/");
+  const quando = b.tipo==="semanal" ? `Toda ${DIAS_SEM[b.dia_semana]}${[0,6].includes(Number(b.dia_semana))?"":"-feira"}`
+      + (b.data_ini?` a partir de ${br(b.data_ini)}`:"") + (b.data_fim?` até ${br(b.data_fim)}`:"")
+    : (b.data_fim && b.data_fim!==b.data_ini ? `De ${br(b.data_ini)} a ${br(b.data_fim)}` : br(b.data_ini));
+  return `${quando}, ${faixa}${b.motivo?` — ${esc(b.motivo)}`:""}`;
+}
+async function telaBloqueios(){
+  const lista = () => cacheBloq.length ? cacheBloq.map(b=>`<div class="itbloq"><span>${descBloqueio(b)}</span><button class="bt perigo peq" data-tira="${b.id}">Tirar</button></div>`).join("")
+    : `<p class="mini">Nenhum bloqueio. Todos os dias estão abertos das ${EXPED.map(([a,b])=>`${horaBonita(a)} às ${horaBonita(b)}`).join(" e ")}.</p>`;
+  abrirModal(`<h2>Bloquear agenda</h2>
+    <div class="campo"><label>Tipo</label><select id="bTipo"><option value="pontual">Um dia ou um período (feriado, viagem, congresso)</option><option value="semanal">Toda semana (ex.: toda terça à tarde)</option></select></div>
+    <div id="bPont" class="linha2"><div class="campo"><label>De</label><input id="bIni" type="date" value="${dia}"></div><div class="campo"><label>Até (opcional)</label><input id="bFim" type="date"></div></div>
+    <div id="bSem" class="campo oculto"><label>Dia da semana</label><select id="bDia">${DIAS_SEM.map((d,i)=>`<option value="${i}" ${i===diaSemana(dia)?"selected":""}>${d}</option>`).join("")}</select></div>
+    <div class="campo"><label>Horário</label><select id="bFaixa"><option value="dia">Dia todo</option><option value="manha">Manhã (${EXPED[0][0]}–${EXPED[0][1]})</option>${EXPED[1]?`<option value="tarde">Tarde (${EXPED[1][0]}–${EXPED[1][1]})</option>`:""}<option value="outro">Outro horário</option></select></div>
+    <div id="bHoras" class="linha2 oculto"><div class="campo"><label>Das</label><input id="bHi" type="time" step="900" value="13:00"></div><div class="campo"><label>Às</label><input id="bHf" type="time" step="900" value="15:00"></div></div>
+    <div class="campo"><label>Motivo (opcional)</label><input id="bMot" placeholder="Ex.: feriado municipal, congresso, folga"></div>
+    <div class="botoes"><button class="bt" id="bFechar">Fechar</button><button class="bt pri" id="bOk">Bloquear</button></div>
+    <h2 style="margin-top:18px">Bloqueios ativos</h2><div id="bLista">${lista()}</div>`,
+  (f, fechar) => {
+    const tipo=$("#bTipo",f), faixa=$("#bFaixa",f);
+    tipo.onchange = () => { $("#bSem",f).classList.toggle("oculto", tipo.value!=="semanal"); $("#bPont",f).classList.toggle("oculto", tipo.value!=="pontual"); };
+    faixa.onchange = () => $("#bHoras",f).classList.toggle("oculto", faixa.value!=="outro");
+    $("#bFechar",f).onclick = fechar;
+    const ligarTirar = () => $("#bLista",f).querySelectorAll("[data-tira]").forEach(b => b.onclick = async () => {
+      await loja.apagarBloqueio(b.dataset.tira); cacheBloq = await loja.bloqueios(); $("#bLista",f).innerHTML = lista(); ligarTirar(); desenhar(); toast("Bloqueio retirado."); });
+    ligarTirar();
+    $("#bOk",f).onclick = async () => {
+      const [hi,hf] = faixa.value==="dia" ? [null,null] : faixa.value==="manha" ? EXPED[0] : faixa.value==="tarde" ? EXPED[1] : [$("#bHi",f).value,$("#bHf",f).value];
+      if (hi && (!hf || minutos(hf)<=minutos(hi))) return toast("O horário final tem de ser depois do inicial.");
+      const b = tipo.value==="pontual"
+        ? { tipo:"pontual", data_ini:$("#bIni",f).value, data_fim:$("#bFim",f).value || $("#bIni",f).value }
+        : { tipo:"semanal", dia_semana:Number($("#bDia",f).value), data_ini:null, data_fim:null };
+      if (b.tipo==="pontual" && (!b.data_ini || b.data_fim<b.data_ini)) return toast("Confira as datas.");
+      Object.assign(b, { hora_ini:hi, hora_fim:hf, motivo:$("#bMot",f).value.trim() || null });
+      await loja.salvarBloqueio(b); cacheBloq = await loja.bloqueios();
+      // avisa se já há consulta marcada dentro do bloqueio
+      const h=hojeISO(); const cs=(await loja.consultas(h, somaDias(h,180))).filter(c=>["agendada","confirmada","remarcar"].includes(c.status) && new Date(c.inicio)>new Date()
+        && (()=>{ const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); })());
+      $("#bLista",f).innerHTML = lista(); ligarTirar(); desenhar();
+      toast(cs.length ? `Bloqueado. Atenção: ${cs.length} consulta(s) já marcada(s) nesse horário — veja em Pendências.` : "Agenda bloqueada.", cs.length?6500:3200);
+    };
+  });
+}
 
 function toast(msg, ms=3200){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(), ms); }
 
@@ -278,6 +352,7 @@ function trocarAba(a){
 
 async function desenhar(){
   cachePac = await loja.pacientes();
+  cacheBloq = await loja.bloqueios().catch(()=>[]);
   if (abaAtual==="agenda") await desenharAgenda();
   if (abaAtual==="pacientes") desenharPacientes();
   await desenharPendencias();
@@ -302,16 +377,17 @@ function linhaConsulta(c){
 async function desenharAgenda(){
   const el = $("#agenda");
   if (modoSemana){
-    // segunda a sábado da semana do dia escolhido
+    // segunda a domingo da semana do dia escolhido
     const seg = somaDias(dia, -((diaSemana(dia)+6)%7));
-    const dias = [...Array(6)].map((_,i)=>somaDias(seg,i));
-    $("#tituloDia").textContent = `Semana de ${partes(dataHora(seg,"12:00")).dm} a ${partes(dataHora(dias[5],"12:00")).dm}`;
-    const cs = await loja.consultas(dias[0], dias[5]);
+    const dias = [...Array(7)].map((_,i)=>somaDias(seg,i));
+    $("#tituloDia").textContent = `Semana de ${partes(dataHora(seg,"12:00")).dm} a ${partes(dataHora(dias[6],"12:00")).dm}`;
+    const cs = await loja.consultas(dias[0], dias[6]);
     el.innerHTML = `<div class="semana">${dias.map(d => {
       const p = partes(dataHora(d,"12:00"));
       const doDia = cs.filter(c => partes(new Date(c.inicio)).iso===d);
       return `<div class="dia ${d===hojeISO()?"hoje":""}"><h3 style="text-transform:capitalize"><button class="bt peq" data-ir="${d}" style="border:0;background:none;padding:0;color:inherit;font-weight:700">${p.semana.split("-")[0]} ${p.dm}</button></h3>
-        ${doDia.map(c=>`<button class="item ${c.status}" data-id="${c.id}"><b>${horaBonita(partes(new Date(c.inicio)).hora)}</b> ${esc((c.pacientes?.nome||c.paciente_nome).split(" ").slice(0,2).join(" "))}</button>`).join("") || `<div class="mini">livre</div>`}
+        ${bloqueiosDoDia(d).map(b=>`<div class="bloq">🚫 ${b.hora_ini?`${horaBonita(hm(b.hora_ini))}–${horaBonita(hm(b.hora_fim))}`:"Dia todo"}${b.motivo?` · ${esc(b.motivo)}`:""}</div>`).join("")}
+        ${doDia.map(c=>`<button class="item ${c.status}" data-id="${c.id}"><b>${horaBonita(partes(new Date(c.inicio)).hora)}</b> ${esc((c.pacientes?.nome||c.paciente_nome).split(" ").slice(0,2).join(" "))}</button>`).join("") || (diaTodoBloqueado(d)?"":`<div class="mini">livre</div>`)}
       </div>`; }).join("")}</div>`;
     el.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { dia=b.dataset.ir; modoSemana=false; $("#modo").textContent="Semana"; desenhar(); });
   } else {
@@ -324,13 +400,17 @@ async function desenharAgenda(){
       const aqui = cs.filter(c => { const m=minutos(partes(new Date(c.inicio)).hora); return m>=ini && m<fim; });
       aqui.forEach(c=>usadas.add(c.id));
       const ativas = aqui.filter(c=>c.status!=="cancelada");
-      return `<div class="slot ${ativas.length?"":"livre"}"><div class="hora">${horaBonita(h)}</div><div class="corpo">
-        ${aqui.map(linhaConsulta).join("")}${ativas.length?"":`<button class="cons" data-novo="${h}"><span>livre — tocar para marcar</span></button>`}</div></div>`;
+      const bl = bloqueioEm(dia, h);
+      const vazio = bl ? `<button class="cons" data-novo="${h}"><span class="bloqtxt">🚫 ${esc(bl)}</span></button>`
+        : `<button class="cons" data-novo="${h}"><span>livre — tocar para marcar</span></button>`;
+      return `<div class="slot ${ativas.length?"":bl?"bloq":"livre"}"><div class="hora">${horaBonita(h)}</div><div class="corpo">
+        ${aqui.map(linhaConsulta).join("")}${ativas.length?"":vazio}</div></div>`;
     });
     const fora = cs.filter(c=>!usadas.has(c.id)).map(c => `<div class="slot"><div class="hora">${horaBonita(partes(new Date(c.inicio)).hora)}</div><div class="corpo">${linhaConsulta(c)}</div></div>`);
     const fer = feriado(dia);
-    const dom = fer ? `<div class="aviso">Feriado: ${fer}. Confira se há atendimento.</div>`
-      : diaSemana(dia)===0 ? `<div class="aviso">Domingo. Confira se há atendimento.</div>` : "";
+    const tb = diaTodoBloqueado(dia);
+    const dom = (tb ? `<div class="aviso">🚫 Dia bloqueado: ${esc(tb)}.</div>` : "")
+      + (fer && !tb ? `<div class="aviso">Feriado: ${fer}. Se não houver atendimento, use <b>Bloquear</b>.</div>` : "");
     el.innerHTML = dom + `<div class="lista">${linhas.join("")}${fora.join("")}</div>`;
     el.querySelectorAll("[data-novo]").forEach(b => b.onclick = () => formConsulta({ data:dia, hora:b.dataset.novo }));
   }
@@ -360,6 +440,7 @@ async function desenharPendencias(){
     else if (!c.paciente_id) motivo = "Sem cadastro — tirar foto da capa";
     else if (!c.pacientes?.telefone) motivo = "Sem telefone — completar cadastro";
     else if (falhas.some(f=>f.consulta_id===c.id)) motivo = "Mensagem não entregue — conferir telefone";
+    if (!motivo) { const p=partes(new Date(c.inicio)); const bl=bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); if (bl) motivo = `Horário bloqueado (${bl}) — remarcar`; }
     if (motivo) pend.push({c, motivo});
   }
   $("#contPend").textContent = pend.length; $("#contPend").classList.toggle("oculto", !pend.length);
@@ -421,6 +502,8 @@ async function formConsulta(c){
       const ini = dataHora($("#fData",f).value, $("#fHora",f).value);
       const conflito = await ocupado(ini, c.id);
       if (conflito && !confirm(`Já tem ${conflito} nesse horário. Marcar mesmo assim?`)) return;
+      const blq = bloqueioEm($("#fData",f).value, $("#fHora",f).value, Number($("#fDur",f).value)||DUR);
+      if (blq && $("#fStatus",f).value!=="cancelada" && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       const mudouData = c.inicio && new Date(c.inicio).getTime()!==ini.getTime();
       await loja.salvarConsulta({ ...(novo?{}:{id:c.id}), paciente_nome:nome, paciente_id: ex?.id || null,
         inicio: ini.toISOString(), duracao_min:Number($("#fDur",f).value)||DUR, status:$("#fStatus",f).value,
@@ -572,6 +655,7 @@ function mostrarPedido(f, ped, fechar){
       if (!d||!h) return toast("Falta dia ou hora.");
       const ini = dataHora(d,h); const conf = await ocupado(ini);
       if (conf && !confirm(`Já tem ${conf} nesse horário. Marcar mesmo assim?`)) return;
+      const blq = bloqueioEm(d, h, ped.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:ped.duracao_min||DUR, status:"agendada", observacao:ped.observacao||null, origem:"voz" });
       toast(`Marcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
     } else {
@@ -585,6 +669,7 @@ function mostrarPedido(f, ped, fechar){
       if (ped.acao==="desmarcar"){ await loja.salvarConsulta({ id:alvo.id, status:"cancelada" }); toast(`Desmarcado: ${nome}.`); }
       else { if (!d||!h) return toast("Falta o novo dia ou hora.");
         const ini=dataHora(d,h); const conf=await ocupado(ini, alvo.id); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
+        const blq = bloqueioEm(d, h, alvo.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
         await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", aviso7_em:null, aviso1_em:null }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
     }
     fechar(); trocarAba("agenda");
@@ -630,6 +715,7 @@ $("#ant").onclick = () => { dia = somaDias(dia, modoSemana?-7:-1); desenhar(); }
 $("#prox").onclick = () => { dia = somaDias(dia, modoSemana?7:1); desenhar(); };
 $("#hoje").onclick = () => { dia = hojeISO(); desenhar(); };
 $("#modo").onclick = () => { modoSemana=!modoSemana; $("#modo").textContent = modoSemana?"Dia":"Semana"; desenhar(); };
+$("#btBloq").onclick = () => telaBloqueios();
 $("#buscaPac").oninput = desenharPacientes;
 $("#novoPac").onclick = () => formPaciente({});
 $("#novaCons").onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0] });
