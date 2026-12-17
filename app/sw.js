@@ -1,5 +1,5 @@
 // Guarda a "casca" do app para abrir rápido; dados sempre vêm do servidor.
-const CACHE = "agenda-v6";
+const CACHE = "agenda-v7";
 const ARQS = ["./", "index.html", "config.js", "manifest.webmanifest", "icone.svg"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQS))));
 self.addEventListener("activate", (e) => e.waitUntil(
