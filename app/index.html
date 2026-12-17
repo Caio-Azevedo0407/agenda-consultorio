@@ -408,9 +408,12 @@ async function desenharAgenda(){
       aqui.forEach(c=>usadas.add(c.id));
       const ativas = aqui.filter(c=>c.status!=="cancelada");
       const bl = bloqueioEm(dia, h);
-      const vazio = bl ? `<button class="cons" data-novo="${h}"><span class="bloqtxt">🚫 ${esc(bl)}</span></button>`
+      // consulta que começou antes e ainda está em andamento neste horário (ex.: 9h30 ocupa até 10h30)
+      const emCurso = cs.find(c => { const m=minutos(partes(new Date(c.inicio)).hora); return c.status!=="cancelada" && m<ini && m+DUR>ini; });
+      const vazio = emCurso ? `<button class="cons" data-novo="${h}"><span>ocupado até ${horaBonita(hhmm(minutos(partes(new Date(emCurso.inicio)).hora)+DUR))} — ${esc((emCurso.pacientes?.nome||emCurso.paciente_nome).split(" ").slice(0,2).join(" "))}</span></button>`
+        : bl ?`<button class="cons" data-novo="${h}"><span class="bloqtxt">🚫 ${esc(bl)}</span></button>`
         : `<button class="cons" data-novo="${h}"><span>livre — tocar para marcar</span></button>`;
-      return `<div class="slot ${ativas.length?"":bl?"bloq":"livre"}"><div class="hora">${horaBonita(h)}</div><div class="corpo">
+      return `<div class="slot ${ativas.length||emCurso?"":bl?"bloq":"livre"}"><div class="hora">${horaBonita(h)}</div><div class="corpo">
         ${aqui.map(linhaConsulta).join("")}${ativas.length?"":vazio}</div></div>`;
     });
     const fora = cs.filter(c=>!usadas.has(c.id)).map(c => `<div class="slot"><div class="hora">${horaBonita(partes(new Date(c.inicio)).hora)}</div><div class="corpo">${linhaConsulta(c)}</div></div>`);
