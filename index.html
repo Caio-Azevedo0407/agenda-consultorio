@@ -435,6 +435,7 @@ function lojaDemo(){
     notas: nts.ler, salvarNota: nts.salvar, apagarNota: nts.apagar,
     pedidos: ped.ler, salvarPedido: ped.salvar, apagarPedido: ped.apagar,
     async salvarAparelho(){}, async testarAviso(){ throw new Error("demo"); },
+    async testesIA(){ return []; }, async aparelhoTestes(){ return false; },
     async responderWA(id, texto, situacao){ const d=ler(); const x=(d.pedidos||[]).find(y=>y.id===id); if (!x) throw new Error("pedido não encontrado");
       x.conversa=[...(x.conversa||[]), {de:"clinica", texto, em:new Date().toISOString()}]; x.respondido_em=new Date().toISOString(); if (situacao) x.situacao=situacao; gravar(d); return {ok:true}; },
     async ia(){ throw new Error("demo"); },
@@ -481,6 +482,10 @@ async function lojaSupabase(){
     ...tabela("notas", "salvarNota", "apagarNota"),
     ...tabela("pedidos", "salvarPedido", "apagarPedido"),
     async salvarAparelho(a){ ok(await sb.from("push_aparelhos").upsert(a, { onConflict:"endpoint" })); },
+    async testesIA(){ return ok(await sb.from("teste_rodadas").select("id,inicio,motivo,situacao,nota,nota_max,relatorio").order("id",{ascending:false}).limit(5)) || []; },
+    async aparelhoTestes(endpoint, v){
+      if (v === undefined) return (ok(await sb.from("push_aparelhos").select("testes").eq("endpoint", endpoint)) || [])[0]?.testes || false;
+      ok(await sb.from("push_aparelhos").update({ testes:v }).eq("endpoint", endpoint)); },
     async testarAviso(){ const r = await sb.functions.invoke("avisar", { body:{ teste:true } }); if (r.error) throw new Error(r.error.message); return r.data; },
     async responderWA(pedido_id, texto, situacao){ const r = await sb.functions.invoke("responder", { body:{ pedido_id, texto, situacao } });
       if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).erro || m; } catch {} throw new Error(m); } return r.data; },
@@ -985,12 +990,37 @@ function telaAjustes(){
     <h3>Aviso de urgência com o app fechado</h3>
     <p class="mini" id="aPushSit">${DEMO ? "Não funciona no modo demonstração." : "Conferindo..."}</p>
     ${DEMO ? "" : `<div class="botoes" style="justify-content:flex-start;margin-top:0"><button class="bt peq" id="aPush">Ativar neste aparelho</button><button class="bt peq" id="aPushT">Mandar aviso de teste</button></div>`}
+    ${DEMO ? "" : `<h3>Testes da IA do WhatsApp</h3>
+    <p class="mini">Rodada automática todo dia às 3h e depois de cada mudança na IA: conversas de teste, nota de um avaliador independente e correção proposta.</p>
+    <div id="aTes" class="mini">Carregando...</div>
+    <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="aTesPush" style="width:auto"> Avisar neste aparelho quando terminar uma rodada</label>`}
     <div class="botoes"><button class="bt" id="aFechar">Fechar</button><button class="bt pri" id="aOk">Salvar</button></div>`, (f, fechar) => {
     $("#aFechar",f).onclick = fechar;
     if (!DEMO) {
       const sit = (r) => { $("#aPushSit",f).textContent = TXT_PUSH[r] || r; };
       sit(!pushPossivel() ? "sem" : Notification.permission === "granted" ? "ok" : Notification.permission);
       $("#aPush",f).onclick = async () => { try { sit(await ativarPush(true)); } catch(e){ toast("Não ativou: "+e.message, 6000); } };
+      (async () => {
+        try {
+          const rs = await loja.testesIA(); const pr = rs.find(x => x.situacao === "pronta");
+          const SIT = { respondendo:"rodando", avaliando:"avaliando", resumindo:"fechando", pronta:"pronta", erro:"erro" };
+          $("#aTes",f).innerHTML = !rs.length ? "Nenhuma rodada ainda." :
+            `<ul style="margin:4px 0 8px;padding-left:18px">${rs.map(x => `<li>${partes(new Date(x.inicio)).br} ${partes(new Date(x.inicio)).hora}: ${x.nota!=null?`<b>${x.nota}/${x.nota_max}</b>`:SIT[x.situacao]||x.situacao} · ${esc(x.motivo)}</li>`).join("")}</ul>` +
+            (pr?.relatorio ? `<details><summary>Relatório da rodada ${pr.id}</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(pr.relatorio)}</div></details>` : "");
+        } catch(e){ $("#aTes",f).textContent = "Não consegui ler os testes: " + e.message; }
+        try {
+          const sub = pushPossivel() && Notification.permission === "granted" ? await (await navigator.serviceWorker.ready).pushManager.getSubscription() : null;
+          if (sub) $("#aTesPush",f).checked = await loja.aparelhoTestes(sub.endpoint);
+        } catch(_){}
+      })();
+      $("#aTesPush",f).onchange = async (e) => {
+        const v = e.target.checked;
+        try {
+          const r = await ativarPush(true); if (r !== "ok") { e.target.checked = false; return toast(TXT_PUSH[r] || r, 6000); }
+          const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+          await loja.aparelhoTestes(sub.endpoint, v); toast(v ? "Este aparelho vai receber o resultado dos testes." : "Aviso dos testes desligado neste aparelho.");
+        } catch(err){ e.target.checked = !v; toast("Não salvou: " + err.message, 6000); }
+      };
       $("#aPushT",f).onclick = async () => { try { const r = await loja.testarAviso(); toast(`Aviso de teste enviado a ${r.enviados} de ${r.aparelhos} aparelho(s).` + (r.erros?.length ? " Falhas: "+r.erros.join("; ") : ""), 7000); } catch(e){ toast("Não enviou: "+e.message, 6000); } };
     }
     $("#aOk",f).onclick = async () => {
