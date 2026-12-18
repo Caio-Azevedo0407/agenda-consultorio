@@ -146,6 +146,21 @@ button.cons[data-id]::after{content:"";position:absolute;right:2px;top:50%;width
   .navdia{gap:6px} .navdia .bt{padding:8px 8px;font-size:16px} #modo::before,#btBloq::before{width:16px;height:16px}
 }
 @media (max-width:370px){ nav.abas button::before,#modo::before,#btBloq::before{display:none} }
+/* tipo da consulta e histórico (17/12/2026) */
+.chip.tipo-primeira{background:#efe3c6;color:#6b4e12}
+.chip.tipo-retorno{background:var(--verde-claro);color:var(--verde-esc)}
+.semana .tp{font-size:11px;font-weight:700;border-radius:6px;padding:0 4px;margin-left:3px;background:#efe3c6;color:#6b4e12}
+.semana .tp.r{background:var(--verde-claro);color:var(--verde-esc)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.filtros select{padding:10px 12px;border:1px solid var(--linha);border-radius:12px;background:#fff;flex:1;min-width:220px}
+.pac .sit{display:block;margin-top:3px} .pac>.mini{white-space:nowrap}
+.pac .sit b{font-weight:650;color:var(--tinta)}
+.velho{color:var(--erro)!important}
+.hist{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:12px;box-shadow:var(--sombra)}
+.hist .res{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-bottom:8px;font-size:15px}
+.hist .res span{color:var(--suave)} .hist .res b{display:block;color:var(--tinta);font-size:16px}
+.hist ul{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;border-top:1px solid var(--linha)}
+.hist li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--linha);font-size:15px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -183,6 +198,14 @@ button.cons[data-id]::after{content:"";position:absolute;right:2px;top:50%;width
       <button class="bt" id="backup">Baixar cópia (backup)</button>
     </div>
     <input class="busca" id="buscaPac" placeholder="Procurar paciente pelo nome ou telefone">
+    <div class="filtros"><select id="filtroPac">
+      <option value="todos">Todos os pacientes</option>
+      <option value="ano">Sem consulta há mais de 1 ano (e nada marcado)</option>
+      <option value="semprox">Sem próxima consulta marcada</option>
+      <option value="comprox">Com consulta marcada</option>
+      <option value="soprimeira">Vieram só na 1ª consulta (não retornaram)</option>
+      <option value="nunca">Cadastrados que nunca consultaram</option>
+    </select><span class="mini" id="contPac"></span></div>
     <div class="lista" id="listaPac"></div>
   </section>
 
@@ -244,7 +267,7 @@ function horaBonita(h){ const [a,b]=h.split(":"); return `${Number(a)}h${b==="00
 // DADOS — modo demonstração (este aparelho) ou Supabase (servidor)
 // =====================================================================
 function lojaDemo(){
-  const CH = "agenda_demo_v1";
+  const CH = "agenda_demo_v2";
   const ler = () => JSON.parse(localStorage.getItem(CH) || "null");
   const gravar = (d) => { localStorage.setItem(CH, JSON.stringify(d)); avisar(); };
   let ouvintes = [];
@@ -256,10 +279,11 @@ function lojaDemo(){
     const p2={id:uid(),nome:"Maria Exemplo da Silva",telefone:"5511900000002",contato_nome:"filha",cidade:"Bragança Paulista",origem:"manual"};
     const p3={id:uid(),nome:"João Teste de Souza",telefone:"",contato_nome:"",cidade:"Atibaia",origem:"manual"};
     gravar({ pacientes:[p1,p2,p3], consultas:[
-      {id:uid(),paciente_id:p1.id,paciente_nome:p1.nome,inicio:dataHora(h,"09:00").toISOString(),duracao_min:60,status:"confirmada",resposta:"Confirmo"},
-      {id:uid(),paciente_id:p2.id,paciente_nome:p2.nome,inicio:dataHora(h,"14:00").toISOString(),duracao_min:60,status:"agendada"},
-      {id:uid(),paciente_id:p3.id,paciente_nome:p3.nome,inicio:dataHora(a,"10:00").toISOString(),duracao_min:60,status:"agendada"},
-      {id:uid(),paciente_id:null,paciente_nome:"Antônio (sem cadastro)",inicio:dataHora(a,"16:00").toISOString(),duracao_min:60,status:"agendada"},
+      {id:uid(),paciente_id:p1.id,paciente_nome:p1.nome,inicio:dataHora(somaDias(h,-90),"10:00").toISOString(),duracao_min:60,status:"agendada",tipo:"primeira"},
+      {id:uid(),paciente_id:p1.id,paciente_nome:p1.nome,inicio:dataHora(h,"09:00").toISOString(),duracao_min:60,status:"confirmada",tipo:"retorno",resposta:"Confirmo"},
+      {id:uid(),paciente_id:p2.id,paciente_nome:p2.nome,inicio:dataHora(somaDias(h,-420),"15:00").toISOString(),duracao_min:60,status:"agendada",tipo:"primeira"},
+      {id:uid(),paciente_id:p3.id,paciente_nome:p3.nome,inicio:dataHora(a,"10:00").toISOString(),duracao_min:60,status:"agendada",tipo:"primeira"},
+      {id:uid(),paciente_id:null,paciente_nome:"Antônio (sem cadastro)",inicio:dataHora(a,"16:00").toISOString(),duracao_min:60,status:"agendada",tipo:"primeira"},
     ]});
   }
   const junta = (d, c) => ({...c, pacientes: d.pacientes.find(p => p.id===c.paciente_id) || null});
@@ -278,6 +302,7 @@ function lojaDemo(){
     async salvarBloqueio(b){ const d=ler(); d.bloqueios ||= []; b.id ||= uid(); d.bloqueios.push(b); gravar(d); return b; },
     async apagarBloqueio(id){ const d=ler(); d.bloqueios=(d.bloqueios||[]).filter(b=>b.id!==id); gravar(d); },
     async ia(){ throw new Error("demo"); },
+    async historico(){ return ler().consultas.slice().sort((a,b)=>a.inicio.localeCompare(b.inicio)); },
     async tudo(){ return ler(); },
     ouvir(f){ ouvintes.push(f); },
   };
@@ -308,6 +333,7 @@ async function lojaSupabase(){
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
+    async historico(){ return todas(() => sb.from("consultas").select("id,paciente_id,paciente_nome,inicio,status,tipo").order("inicio").order("id")); },
     async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios() }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
       .on("postgres_changes",{event:"*",schema:"public",table:"bloqueios"},f)
@@ -318,7 +344,38 @@ async function lojaSupabase(){
 // =====================================================================
 // ESTADO E TELAS
 // =====================================================================
-let loja, dia = hojeISO(), modoSemana = false, abaAtual = "agenda", cachePac = [], cacheBloq = [];
+let loja, dia = hojeISO(), modoSemana = false, abaAtual = "agenda", cachePac = [], cacheBloq = [], cacheHist = [];
+
+// ---------- tipo da consulta e histórico do paciente ----------
+const TIPOS = { primeira:"1ª consulta", retorno:"Retorno" };
+const ABERTA = ["agendada","confirmada","remarcar"];
+// Consulta que conta como feita: já passou e não foi desmarcada, falta nem pedido de remarcar.
+const feita = (c) => new Date(c.inicio) < new Date() && !["cancelada","faltou","remarcar"].includes(c.status);
+function resumoPaciente(p){
+  const cs = cacheHist.filter(c => c.paciente_id===p.id);
+  const feitas = cs.filter(feita);
+  const ultAgenda = feitas.length ? partes(new Date(feitas.at(-1).inicio)).iso : null;
+  const ultima = [ultAgenda, p.ultima_consulta_antes].filter(Boolean).sort().at(-1) || null;
+  const prox = cs.find(c => new Date(c.inicio) >= new Date() && ABERTA.includes(c.status)) || null;
+  const dias = ultima ? Math.round((dataHora(hojeISO(),"12:00") - dataHora(ultima,"12:00"))/864e5) : null;
+  return { cs, feitas, ultima, prox, dias, faltas: cs.filter(c=>c.status==="faltou").length,
+    antigo: !!p.ultima_consulta_antes || (p.data_ficha && p.data_ficha < hojeISO()) };
+}
+// Sugestão do tipo ao marcar: quem já consultou (na agenda, no prontuário ou ficha antiga) é retorno.
+function sugereTipo(p){
+  if (!p) return "primeira";
+  const r = resumoPaciente(p);
+  return (r.feitas.length || r.antigo) ? "retorno" : "primeira";
+}
+function tempo(dias){
+  if (dias==null) return "";
+  if (dias < 1) return "hoje";
+  if (dias < 60) return `há ${dias} dia${dias>1?"s":""}`;
+  const m = Math.floor(dias/30.44); if (m < 12) return `há ${m} meses`;
+  const a = Math.floor(m/12), r = m%12;
+  return `há ${a} ano${a>1?"s":""}${r?` e ${r} ${r>1?"meses":"mês"}`:""}`;
+}
+const br = (iso) => iso ? iso.split("-").reverse().join("/") : "";
 
 // ---------- bloqueios de agenda ----------
 const DIAS_SEM = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
@@ -403,6 +460,7 @@ function trocarAba(a){
 async function desenhar(){
   cachePac = await loja.pacientes();
   cacheBloq = await loja.bloqueios().catch(()=>[]);
+  cacheHist = await loja.historico().catch(()=>cacheHist);
   if (abaAtual==="agenda") await desenharAgenda();
   if (abaAtual==="pacientes") desenharPacientes();
   await desenharPendencias();
@@ -421,7 +479,7 @@ function linhaConsulta(c){
   if (c.aviso1_em) extras.push(`<span class="mini">lembrete véspera ✓</span>`);
   if (c.resposta) extras.push(`<span class="mini">respondeu: “${esc(c.resposta)}”</span>`);
   return `<button class="cons ${c.status}" data-id="${c.id}"><span class="nome">${esc(nome)}</span>
-    <span class="chip ${c.status}">${STATUS[c.status]||c.status}</span>${extras.join("")}</button>`;
+    ${c.tipo?`<span class="chip tipo-${c.tipo}">${TIPOS[c.tipo]}</span>`:""}<span class="chip ${c.status}">${STATUS[c.status]||c.status}</span>${extras.join("")}</button>`;
 }
 
 async function desenharAgenda(){
@@ -437,7 +495,7 @@ async function desenharAgenda(){
       const doDia = cs.filter(c => partes(new Date(c.inicio)).iso===d);
       return `<div class="dia ${d===hojeISO()?"hoje":""}"><h3 style="text-transform:capitalize"><button class="bt peq" data-ir="${d}" style="border:0;background:none;padding:0;color:inherit;font-weight:700">${p.semana.split("-")[0]} ${p.dm}</button></h3>
         ${bloqueiosDoDia(d).map(b=>`<div class="bloq">🚫 ${b.hora_ini?`${horaBonita(hm(b.hora_ini))}–${horaBonita(hm(b.hora_fim))}`:"Dia todo"}${b.motivo?` · ${esc(b.motivo)}`:""}</div>`).join("")}
-        ${doDia.map(c=>`<button class="item ${c.status}" data-id="${c.id}"><b>${horaBonita(partes(new Date(c.inicio)).hora)}</b> ${esc((c.pacientes?.nome||c.paciente_nome).split(" ").slice(0,2).join(" "))}</button>`).join("") || (diaTodoBloqueado(d)?"":`<div class="mini">livre</div>`)}
+        ${doDia.map(c=>`<button class="item ${c.status}" data-id="${c.id}"><b>${horaBonita(partes(new Date(c.inicio)).hora)}</b> ${esc((c.pacientes?.nome||c.paciente_nome).split(" ").slice(0,2).join(" "))}${c.tipo==="retorno"?`<span class="tp r">R</span>`:c.tipo==="primeira"?`<span class="tp">1ª</span>`:""}</button>`).join("") || (diaTodoBloqueado(d)?"":`<div class="mini">livre</div>`)}
       </div>`; }).join("")}</div>`;
     el.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { dia=b.dataset.ir; modoSemana=false; $("#modo").textContent="Semana"; desenhar(); });
   } else {
@@ -475,10 +533,29 @@ async function desenharAgenda(){
 
 function desenharPacientes(){
   const q = semAcento($("#buscaPac").value);
-  const lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || (p.telefone||"").includes(q.replace(/\D/g,"")||"§"));
-  $("#listaPac").innerHTML = lista.map(p => `<button class="pac" data-p="${p.id}"><span><b>${esc(p.nome)}</b><br>
-    <span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}${p.contato_nome?" — "+esc(p.contato_nome):""}${p.cidade?" · "+esc(p.cidade):""}</span></span><span class="mini">editar ›</span></button>`).join("")
-    || `<div class="vazio">Nenhum paciente${q?" com esse nome":""}.</div>`;
+  const filtro = $("#filtroPac").value;
+  let lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || (p.telefone||"").includes(q.replace(/\D/g,"")||"§"))
+    .map(p => ({p, r: resumoPaciente(p)}));
+  const FILTROS = {
+    todos: () => true,
+    ano: ({r}) => r.ultima && r.dias > 365 && !r.prox,
+    semprox: ({r}) => !r.prox,
+    comprox: ({r}) => !!r.prox,
+    soprimeira: ({p,r}) => r.feitas.length===1 && !p.ultima_consulta_antes && !r.prox,
+    nunca: ({r}) => !r.ultima && !r.prox,
+  };
+  lista = lista.filter(FILTROS[filtro] || FILTROS.todos);
+  if (filtro==="ano") lista.sort((x,y) => x.r.ultima.localeCompare(y.r.ultima));   // mais tempo sem vir primeiro
+  if (filtro==="comprox") lista.sort((x,y) => x.r.prox.inicio.localeCompare(y.r.prox.inicio));
+  $("#contPac").textContent = `${lista.length} paciente${lista.length===1?"":"s"}`;
+  $("#listaPac").innerHTML = lista.map(({p,r}) => {
+    const pp = r.prox ? partes(new Date(r.prox.inicio)) : null;
+    const ult = r.ultima ? `Última: <b>${br(r.ultima)}</b> <span class="${r.dias>365?"velho":""}">(${tempo(r.dias)})</span>` : "Nenhuma consulta registrada";
+    const prox = pp ? ` · Próxima: <b>${pp.br} ${horaBonita(pp.hora)}</b>${r.prox.tipo?` (${TIPOS[r.prox.tipo].toLowerCase()})`:""}` : " · Nada marcado";
+    return `<button class="pac" data-p="${p.id}"><span><b>${esc(p.nome)}</b><br>
+    <span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}${p.contato_nome?" — "+esc(p.contato_nome):""}${p.cidade?" · "+esc(p.cidade):""}</span>
+    <span class="mini sit">${ult}${prox}</span></span><span class="mini">abrir ›</span></button>`; }).join("")
+    || `<div class="vazio">Nenhum paciente${q?" com esse nome":""}${filtro!=="todos"?" neste filtro":""}.</div>`;
   $("#listaPac").querySelectorAll("[data-p]").forEach(b => b.onclick = () => formPaciente(cachePac.find(p=>p.id===b.dataset.p)));
 }
 
@@ -549,6 +626,10 @@ async function formConsulta(c){
       <span class="mini" id="fVinc"></span></div>
     <div class="linha2"><div class="campo"><label>Dia</label><input id="fData" type="date" value="${data}"></div>
       <div class="campo"><label>Hora</label><input id="fHora" type="time" step="300" value="${hora}"></div></div>
+    <div class="campo"><label>Tipo</label><select id="fTipo">
+      ${!novo && !c.tipo ? `<option value="" selected>Não informado</option>` : ""}
+      ${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${k===c.tipo?"selected":""}>${v}</option>`).join("")}</select>
+      <span class="mini" id="fTipoDica"></span></div>
     <div class="linha2"><div class="campo"><label>Situação</label><select id="fStatus">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===(c.status||"agendada")?"selected":""}>${v}</option>`).join("")}</select></div>
       <div class="campo"><label>Duração (min)</label><input id="fDur" type="number" min="15" step="15" value="${c.duracao_min||DUR}"></div></div>
     <div class="campo"><label>Observação</label><input id="fObs" value="${esc(c.observacao||"")}"></div>
@@ -558,7 +639,13 @@ async function formConsulta(c){
   (f, fechar) => {
     const vinc = () => { const n=$("#fNome",f).value; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(n));
       $("#fVinc",f).textContent = !n ? "" : ex ? `Cadastrado${ex.telefone?" · "+fmtTel(ex.telefone):" · SEM TELEFONE"}` : "Ainda sem cadastro — fica nas pendências"; };
-    $("#fNome",f).oninput = vinc; vinc();
+    // Tipo sugerido pelo histórico enquanto a secretária não escolher à mão
+    let tipoMexido = !novo || !!c.tipo;
+    $("#fTipo",f).onchange = () => { tipoMexido = true; $("#fTipoDica",f).textContent=""; };
+    const sugere = () => { if (tipoMexido) return; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value));
+      const t = sugereTipo(ex); $("#fTipo",f).value = t;
+      $("#fTipoDica",f).textContent = ex ? (t==="retorno" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
+    $("#fNome",f).oninput = () => { vinc(); sugere(); }; vinc(); sugere();
     $("#fFechar",f).onclick = fechar;
     if (!novo) $("#fApagar",f).onclick = async () => { if (confirm("Apagar esta consulta?")) { await loja.apagarConsulta(c.id); fechar(); desenhar(); } };
     $("#fSalvar",f).onclick = async () => {
@@ -572,9 +659,9 @@ async function formConsulta(c){
       if (blq && mudouHorario && $("#fStatus",f).value!=="cancelada" && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       const mudouData = c.inicio && new Date(c.inicio).getTime()!==ini.getTime();
       await loja.salvarConsulta({ ...(novo?{}:{id:c.id}), paciente_nome:nome, paciente_id: ex?.id || null,
-        inicio: ini.toISOString(), duracao_min:Number($("#fDur",f).value)||DUR, status:$("#fStatus",f).value,
+        inicio: ini.toISOString(), duracao_min:Number($("#fDur",f).value)||DUR, status:$("#fStatus",f).value, tipo: $("#fTipo",f).value || null,
         observacao:$("#fObs",f).value || null, origem: c.origem || "manual",
-        ...(mudouData ? { aviso7_em:null, aviso1_em:null, status: $("#fStatus",f).value==="remarcar"?"agendada":$("#fStatus",f).value } : {}) });
+        ...(mudouData ? { aviso0_em:null, aviso7_em:null, aviso1_em:null, status: $("#fStatus",f).value==="remarcar"?"agendada":$("#fStatus",f).value } : {}) });
       fechar(); dia = partes(ini).iso; toast("Consulta salva."); desenhar();
     };
   });
@@ -590,18 +677,29 @@ async function ocupado(ini, ignorarId){
 const CAMPOS = [["nome","Nome completo"],["telefone","Telefone (WhatsApp)"],["contato_nome","Quem atende esse telefone"],
   ["nascimento","Nascimento","date"],["sexo","Sexo"],["nome_mae","Nome da mãe"],["cpf","CPF"],["rg","RG"],
   ["email","E-mail"],["endereco","Endereço"],["bairro","Bairro"],["cep","CEP"],["cidade","Cidade"],
-  ["escolaridade","Escolaridade"],["estado_civil","Estado civil"],["profissao","Profissão"],["data_ficha","Data da ficha","date"],["observacao","Observação"]];
+  ["escolaridade","Escolaridade"],["estado_civil","Estado civil"],["profissao","Profissão"],["data_ficha","Data da ficha","date"],
+  ["ultima_consulta_antes","Última consulta antes da agenda (do prontuário)","date"],["observacao","Observação"]];
 let consultaParaVincular = null;
 
 function formPaciente(p = {}, duvidosos = [], aviso = ""){
-  abrirModal(`<h2>${p.id?"Paciente":"Novo paciente"}</h2>
-    ${aviso?`<div class="aviso">${aviso}</div>`:""}
+  const r = p.id ? resumoPaciente(p) : null;
+  const pp = r?.prox ? partes(new Date(r.prox.inicio)) : null;
+  const hist = !r ? "" : `<div class="hist"><div class="res">
+      <div><span>Última consulta</span><b class="${r.dias>365?"velho":""}">${r.ultima?`${br(r.ultima)} · ${tempo(r.dias)}`:"nenhuma registrada"}</b></div>
+      <div><span>Próxima consulta</span><b>${pp?`${pp.br} às ${horaBonita(pp.hora)}${r.prox.tipo?` · ${TIPOS[r.prox.tipo]}`:""}`:"nada marcado"}</b></div>
+      <div><span>Consultas feitas (na agenda)</span><b>${r.feitas.length}${r.feitas.length?` · ${r.feitas.filter(c=>c.tipo==="retorno").length} retorno(s)`:""}</b></div>
+      <div><span>Faltas</span><b>${r.faltas}</b></div></div>
+      ${r.cs.length?`<ul>${r.cs.slice().reverse().map(c=>{const x=partes(new Date(c.inicio)); return `<li><span>${x.br} ${horaBonita(x.hora)}</span><span>${c.tipo?TIPOS[c.tipo]:"—"} · ${new Date(c.inicio)<new Date() && ABERTA.includes(c.status) && c.status!=="remarcar" ? "Atendida" : (STATUS[c.status]||c.status)}</span></li>`;}).join("")}</ul>`:""}
+      <div class="botoes" style="justify-content:flex-start;margin-top:8px"><button class="bt pri peq" id="pMarcar">+ Marcar ${sugereTipo(p)==="retorno"?"retorno":"consulta"}</button></div></div>`;
+  abrirModal(`<h2>${p.id?esc(p.nome):"Novo paciente"}</h2>
+    ${aviso?`<div class="aviso">${aviso}</div>`:""}${hist}
     ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" — conferir":""}</label>
       <input data-k="${k}" type="${tipo||"text"}" value="${esc(k==="telefone"&&p[k]?fmtTel(p[k]):p[k]||"")}" ${k==="telefone"?'inputmode="tel"':""}></div>`).join("")}
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pSemW" ${p.sem_whatsapp?"checked":""} style="width:auto"> Não quer receber lembrete por WhatsApp</label>
     <div class="botoes"><button class="bt" id="pFechar">Fechar</button><button class="bt pri" id="pSalvar">Salvar</button></div>`,
   (f, fechar) => {
     $("#pFechar",f).onclick = fechar;
+    if (r) $("#pMarcar",f).onclick = () => { fechar(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p.nome, tipo:sugereTipo(p) }); };
     $("#pSalvar",f).onclick = async () => {
       const novo = { ...(p.id?{id:p.id}:{}), origem: p.origem || "manual" };
       f.querySelectorAll("[data-k]").forEach(i => novo[i.dataset.k] = i.value.trim() || null);
@@ -715,11 +813,17 @@ function mostrarPedido(f, ped, fechar){
       ${cands.length>1 && !exato?`<option value="__" selected>— escolha o paciente (${cands.length} parecidos) —</option>`:""}
       ${cands.map(p=>`<option value="${p.id}">${esc(p.nome)}${p.telefone?"":" (sem telefone)"}</option>`).join("")}
       <option value="">${esc(ped.paciente_nome||"")} — ainda sem cadastro</option></select></div>
+    ${ped.acao==="marcar"?`<div class="campo"><label>Tipo</label><select id="vTipo">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>`:""}
     ${ped.acao!=="desmarcar" || !ped.data ? "" : ""}
     <div class="linha2"><div class="campo"><label>${ped.acao==="remarcar"?"Novo dia":"Dia"}</label><input id="vData" type="date" value="${esc(dataAlvo||"")}"></div>
       <div class="campo"><label>${ped.acao==="remarcar"?"Nova hora":"Hora"}</label><input id="vHora" type="time" step="300" value="${esc(horaAlvo||"")}"></div></div>
     ${ped.duvida?`<div class="aviso">${esc(ped.duvida)}</div>`:""}
     <div class="botoes"><button class="bt pri" id="vOk">Confirmar</button></div></div>`;
+  if ($("#vTipo",f)) {
+    // Tipo falado vale; senão, sugestão pelo histórico do paciente escolhido
+    const ajusta = () => { if (ped.tipo) return; $("#vTipo",f).value = sugereTipo(cachePac.find(p=>p.id===$("#vPac",f).value)); };
+    if (ped.tipo) $("#vTipo",f).value = ped.tipo; ajusta(); $("#vPac",f).onchange = ajusta;
+  }
   $("#vOk",f).onclick = async () => {
     const pid = $("#vPac",f).value; if (pid==="__") return toast("Escolha qual paciente.");
     const pac = cachePac.find(p=>p.id===pid);
@@ -730,8 +834,8 @@ function mostrarPedido(f, ped, fechar){
       const ini = dataHora(d,h); const conf = await ocupado(ini);
       if (conf && !confirm(`Já tem ${conf} nesse horário. Marcar mesmo assim?`)) return;
       const blq = bloqueioEm(d, h, ped.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
-      await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:ped.duracao_min||DUR, status:"agendada", observacao:ped.observacao||null, origem:"voz" });
-      toast(`Marcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
+      await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:ped.duracao_min||DUR, status:"agendada", tipo:$("#vTipo",f)?.value||null, observacao:ped.observacao||null, origem:"voz" });
+      toast(`Marcado${$("#vTipo",f)?.value==="retorno"?" (retorno)":" (1ª consulta)"}: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
     } else {
       // acha a próxima consulta desse paciente (no dia falado, se houver)
       const h0=hojeISO(); const cs = (await loja.consultas(h0, somaDias(h0,120))).filter(c =>
@@ -744,7 +848,7 @@ function mostrarPedido(f, ped, fechar){
       else { if (!d||!h) return toast("Falta o novo dia ou hora.");
         const ini=dataHora(d,h); const conf=await ocupado(ini, alvo.id); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
         const blq = bloqueioEm(d, h, alvo.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
-        await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", aviso7_em:null, aviso1_em:null }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
+        await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", aviso0_em:null, aviso7_em:null, aviso1_em:null }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
     }
     fechar(); trocarAba("agenda");
   };
@@ -753,7 +857,10 @@ function mostrarPedido(f, ped, fechar){
 // Intérprete simples (modo demonstração e reserva se a IA falhar)
 function interpretarLocal(texto){
   let t = " " + semAcento(texto).replace(/[,.!?]/g," ") + " ";
-  const ped = { acao:"marcar", paciente_nome:null, data:null, hora:null, nova_data:null, nova_hora:null, duracao_min:null, telefone:null, observacao:null, duvida:null };
+  const ped = { acao:"marcar", paciente_nome:null, data:null, hora:null, nova_data:null, nova_hora:null, tipo:null, duracao_min:null, telefone:null, observacao:null, duvida:null };
+  if (/\bretorno\b/.test(t)) ped.tipo = "retorno";
+  else if (/\b(primeira vez|primeira consulta|paciente novo|paciente nova)\b/.test(t)) ped.tipo = "primeira";
+  t = t.replace(/\b(primeira vez|primeira consulta|paciente novo|paciente nova)\b/g, " ");
   if (/\b(desmarc|cancel)/.test(t)) ped.acao="desmarcar"; else if (/\b(remarc|mud[ae]|troc[ae]|passa)/.test(t)) ped.acao="remarcar";
   else if (/\b(o que tem|quem (vem|tem)|mostra|abre)\b/.test(t)) ped.acao="consultar";
   const h0 = hojeISO();
@@ -791,6 +898,7 @@ $("#hoje").onclick = () => { dia = hojeISO(); desenhar(); };
 $("#modo").onclick = () => { modoSemana=!modoSemana; $("#modo").textContent = modoSemana?"Dia":"Semana"; desenhar(); };
 $("#btBloq").onclick = () => telaBloqueios();
 $("#buscaPac").oninput = desenharPacientes;
+$("#filtroPac").onchange = desenharPacientes;
 $("#novoPac").onclick = () => formPaciente({});
 $("#novaCons").onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0] });
 $("#backup").onclick = async () => {
