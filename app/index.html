@@ -121,17 +121,18 @@ aside.lateral h2{font-size:17px;margin:0;padding:12px 14px 4px;font-weight:650}
 .grade .corpo{display:grid;position:relative}
 .grade .horas div{height:var(--L);font-size:12px;color:var(--suave);text-align:right;padding:0 6px;transform:translateY(-7px)}
 .grade .horas div:first-child{transform:none}
-.col{position:relative;border-left:1px solid var(--linha2);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--L) - 1px),var(--linha2) calc(var(--L) - 1px),var(--linha2) var(--L))}
+.col{position:relative;border-left:1px solid var(--linha2);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--L)*2 - 1px),#e3e6ea calc(var(--L)*2 - 1px),#e3e6ea calc(var(--L)*2)),repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--L) - 1px),#f3f4f6 calc(var(--L) - 1px),#f3f4f6 var(--L))}
 .col.hoje{background-color:#fbfdf6}
 .fora,.almoco,.bloqueio{position:absolute;left:0;right:0;background:#eef0f2;color:var(--suave);font-size:12px;padding:3px 6px;overflow:hidden;z-index:1}
 .almoco{background:#eceef0}
 .bloqueio{background:repeating-linear-gradient(135deg,#eceef0 0 8px,#e3e6e9 8px 16px);font-weight:600}
-.vago{position:absolute;left:0;right:0;border:0;background:transparent;z-index:1;font-size:12px;color:transparent;text-align:left;padding:2px 6px}
+.vago{position:absolute;left:0;right:0;border:0;background:transparent;z-index:1;font-size:11px;line-height:1;color:transparent;text-align:left;padding:2px 6px}
 .vago:hover{background:var(--cor-claro);color:var(--cor-esc)}
 @media (hover:none){.vago{color:#9aa5ae}}
 .cs{position:absolute;z-index:2;border:0;border-left:4px solid var(--b);background:var(--s);border-radius:3px;text-align:left;padding:3px 6px;font-size:13px;overflow:hidden;line-height:1.25;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
 .cs:hover{filter:brightness(.97)}
 .cs .t{font-size:12px;color:var(--suave)}
+.cs.d{display:flex;flex-wrap:wrap;column-gap:10px;align-content:flex-start}
 .cs .n{display:block;font-weight:650}
 .cs.d .n{font-size:15px}
 .cs[draggable=true]{cursor:grab}
@@ -316,13 +317,13 @@ const CFG = window.AGENDA_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnon;
 const FUSO = "America/Sao_Paulo";
 // Duração e expediente vêm da tabela config (Ajustes); config.js é só o valor inicial.
-let DUR = CFG.duracaoPadrao || 60, DUR_R = DUR;
+let DUR = 90, DUR_C = CFG.duracaoPadrao || 60, DUR_R = 30;   // 1ª vez, consulta, retorno (valores do dono, 18/12/2026)
 let EXPED = CFG.expediente || [["08:00","12:00"],["13:00","19:00"]];
-const durTipo = (t) => t==="retorno" ? DUR_R : DUR;
+const durTipo = (t) => t==="retorno" ? DUR_R : t==="consulta" ? DUR_C : DUR;
 function aplicarConfig(c){
   if (!c) return;
   const n = (v) => { const x = Number(v); return x>=10 && x<=240 ? x : null; };
-  DUR = n(c.duracao_primeira) || n(c.duracao_padrao) || DUR; DUR_R = n(c.duracao_retorno) || DUR;
+  DUR = n(c.duracao_primeira) || DUR; DUR_C = n(c.duracao_consulta) || n(c.duracao_padrao) || DUR_C; DUR_R = n(c.duracao_retorno) || DUR_R;
   if (c.expediente && /^\d\d:\d\d-\d\d:\d\d(,\d\d:\d\d-\d\d:\d\d)?$/.test(c.expediente)) EXPED = c.expediente.split(",").map(f=>f.split("-"));
 }
 const STATUS = { agendada:"Agendada", confirmada:"Confirmada", aguardando:"Aguardando (chegou)", atendimento:"Em atendimento",
@@ -362,7 +363,7 @@ function horaBonita(h){ const [a,b]=h.split(":"); return `${Number(a)}h${b==="00
 // DADOS — modo demonstração (este aparelho) ou Supabase (servidor)
 // =====================================================================
 function lojaDemo(){
-  const CH = "agenda_demo_v3";
+  const CH = "agenda_demo_v4";
   const ler = () => JSON.parse(localStorage.getItem(CH) || "null");
   const gravar = (d) => { localStorage.setItem(CH, JSON.stringify(d)); avisar(); };
   let ouvintes = [];
@@ -374,13 +375,13 @@ function lojaDemo(){
     const p2={id:uid(),nome:"Maria Exemplo da Silva",telefone:"5511900000002",contato_nome:"filha",cidade:"Bragança Paulista",origem:"manual"};
     const p3={id:uid(),nome:"João Teste de Souza",telefone:"",contato_nome:"",cidade:"Atibaia",origem:"manual"};
     const p4={id:uid(),nome:"Ana Fictícia Pereira",telefone:"5511900000004",contato_nome:"",cidade:"Atibaia",origem:"manual"};
-    const c = (p, d, hr, status, tipo, extra={}) => ({id:uid(),paciente_id:p?.id||null,paciente_nome:p?.nome||extra.nome,inicio:dataHora(d,hr).toISOString(),duracao_min:60,status,tipo,pago:false,...extra});
+    const c = (p, d, hr, status, tipo, extra={}) => ({id:uid(),paciente_id:p?.id||null,paciente_nome:p?.nome||extra.nome,inicio:dataHora(d,hr).toISOString(),duracao_min:durTipo(tipo),status,tipo,pago:false,...extra});
     gravar({ pacientes:[p1,p2,p3,p4], bloqueios:[], espera:[], notas:[], config:{}, consultas:[
       c(p1, somaDias(h,-90), "10:00", "realizada", "primeira", {pago:true, forma_pagamento:"pix"}),
-      c(p1, h, "09:00", "confirmada", "retorno", {resposta:"Confirmo"}),
-      c(p4, h, "10:00", "aguardando", "retorno"),
+      c(p1, h, "09:00", "confirmada", "consulta", {resposta:"Confirmo"}),
+      c(p4, h, "10:15", "aguardando", "retorno"),
       c(p2, somaDias(h,-420), "15:00", "realizada", "primeira", {pago:true}),
-      c(p2, h, "14:00", "agendada", "retorno"),
+      c(p2, h, "14:00", "agendada", "consulta"),
       c(p3, a, "10:00", "agendada", "primeira"),
       c(null, a, "16:00", "agendada", "primeira", {nome:"Antônio (sem cadastro)"}),
     ]});
@@ -449,7 +450,7 @@ async function lojaSupabase(){
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
-    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_retorno","duracao_padrao","expediente"])).map(c=>[c.chave,c.valor])); },
+    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente"])).map(c=>[c.chave,c.valor])); },
     async salvarConfig(m){ ok(await sb.from("config").upsert(Object.entries(m).map(([chave,valor])=>({chave, valor:String(valor)})))); },
     ...tabela("espera", "salvarEspera", "apagarEspera"),
     ...tabela("notas", "salvarNota", "apagarNota"),
@@ -469,7 +470,7 @@ async function lojaSupabase(){
 let loja, dia = hojeISO(), modoSemana = false, abaAtual = "agenda", cachePac = [], cacheBloq = [], cacheHist = [], cacheEspera = [], cacheNotas = [], ultimasConsultas = [];
 
 // ---------- tipo da consulta e histórico do paciente ----------
-const TIPOS = { primeira:"1ª consulta", retorno:"Retorno" };
+const TIPOS = { primeira:"1ª vez", consulta:"Consulta", retorno:"Retorno" };
 const ABERTA = ["agendada","confirmada","remarcar"];
 // Consulta que conta como feita: já passou e não foi desmarcada, falta nem pedido de remarcar.
 const feita = (c) => new Date(c.inicio) < new Date() && !["cancelada","faltou","remarcar"].includes(c.status);
@@ -487,7 +488,7 @@ function resumoPaciente(p){
 function sugereTipo(p){
   if (!p) return "primeira";
   const r = resumoPaciente(p);
-  return (r.feitas.length || r.antigo) ? "retorno" : "primeira";
+  return (r.feitas.length || r.antigo) ? "consulta" : "primeira";
 }
 function tempo(dias){
   if (dias==null) return "";
@@ -593,18 +594,19 @@ async function desenhar(){
 }
 
 // ---------- grade de horários (dia e semana) ----------
-const PASSO = 30;                                   // linhas da grade a cada 30 min
+const PASSO = 15;                                   // grade de 15 em 15 min (como no iClinic)
 const ehLargo = () => matchMedia("(min-width:760px)").matches;
 const minutosAgora = () => minutos(partes(new Date()).hora);
 const inicioMin = (c) => minutos(partes(new Date(c.inicio)).hora);
 const nomeC = (c) => c.pacientes?.nome || c.paciente_nome || "";
 const nomeCurto = (c) => nomeC(c).split(" ").slice(0,2).join(" ");
-const etqTipo = (t) => t==="primeira" ? `<span class="etq primeira">1ª vez</span>` : t==="retorno" ? `<span class="etq retorno">Retorno</span>` : "";
+const etqTipo = (t) => t==="primeira" ? `<span class="etq primeira">1ª vez</span>` : TIPOS[t] ? `<span class="etq retorno">${TIPOS[t]}</span>` : "";
 // [m, m+dur) cabe inteiro num período do expediente?
 const noExpediente = (hora, dur) => { const m=minutos(hora); return EXPED.some(([a,b]) => m>=minutos(a) && m+dur<=minutos(b)); };
 // mudou dia/hora: lembretes e resposta antiga zerados; para o futuro, volta a "agendada" (salvo cancelada)
 const zeraAvisos = { aviso0_em:null, aviso7_em:null, aviso1_em:null, resposta:null, resposta_em:null };
 const statusAoMudar = (st, ini) => st==="cancelada" ? st : ini>new Date() ? "agendada" : st;
+const durTxt = (m) => m%60 ? (m>60 ? `${Math.floor(m/60)}h${m%60}` : `${m} min`) : `${m/60}h`;
 function slotsDoDia(){ const s=[]; for (const [a,b] of EXPED) for (let m=minutos(a); m+PASSO<=minutos(b); m+=PASSO) s.push(hhmm(m)); return s; }
 
 const LEG = ["agendada","confirmada","aguardando","atendimento","realizada","remarcar","faltou","cancelada"];
@@ -654,13 +656,13 @@ function raias(cs){
 }
 
 function grade(dias, cs, detalhe){
-  const L = detalhe ? 46 : 40;
+  const L = detalhe ? 24 : 20;                          // altura de 15 min
   const [ini, fim] = faixaGrade(cs); const px = (m) => (m-ini)/PASSO*L;
   const cols = `52px repeat(${dias.length}, minmax(0,1fr))`, h0 = hojeISO();
   const per = EXPED.map(([a,b])=>[minutos(a),minutos(b)]).sort((x,y)=>x[0]-y[0]);
   const cab = `<div class="cab" style="grid-template-columns:${cols}"><div></div>${dias.map(d => { const p=partes(dataHora(d,"12:00")); const fer=feriado(d);
     return `<div class="${d===h0?"hoje":""}"><button data-ir="${d}"><span class="ds">${p.semana.split("-")[0]}</span><br><span class="dt">${p.dm}${d===h0?" · hoje":""}</span></button>${fer?`<span class="fer" title="${fer}">${fer}</span>`:""}</div>`; }).join("")}</div>`;
-  const horas = []; for (let m=ini; m<fim; m+=PASSO) horas.push(`<div>${hhmm(m)}</div>`);
+  const horas = []; for (let m=ini; m<fim; m+=PASSO) horas.push(`<div>${m%30===0?hhmm(m):""}</div>`);
   const colunas = dias.map(d => {
     const el = [];
     const doDia = cs.filter(c=>c.status!=="cancelada" && partes(new Date(c.inicio)).iso===d);
@@ -673,7 +675,7 @@ function grade(dias, cs, detalhe){
       for (const b of bloqueiosDoDia(d).filter(b=>b.hora_ini)){ const a=Math.max(ini,minutos(hm(b.hora_ini))), z=Math.min(fim,minutos(hm(b.hora_fim)));
         if (z>a) el.push(`<div class="bloqueio" style="top:${px(a)}px;height:${px(z)-px(a)}px">${hm(b.hora_ini)} – ${hm(b.hora_fim)} · ${esc(b.motivo||"Bloqueado")}</div>`); }
       // horários vagos: tocar para marcar
-      const durMin = Math.min(DUR, DUR_R);
+      const durMin = Math.min(DUR, DUR_C, DUR_R);
       for (const [a,b] of per) for (let m=a; m+durMin<=b; m+=PASSO){
         if (d<h0 || (d===h0 && m+PASSO<=minutosAgora())) continue;
         if (bloqueioEm(d, hhmm(m), PASSO)) continue;
@@ -784,7 +786,7 @@ function desenharBusca(){
 // ---------- horários livres ----------
 function telaLivres(tipoIni, esperaId, nomeIni, esperaPac){
   abrirModal(`<h2>Horários livres</h2>
-    <div class="linha2"><div class="campo"><label>Tipo</label><select id="lTipo"><option value="primeira">1ª consulta (${DUR} min)</option><option value="retorno" ${tipoIni==="retorno"?"selected":""}>Retorno (${DUR_R} min)</option></select></div>
+    <div class="linha2"><div class="campo"><label>Tipo</label><select id="lTipo">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${k===(tipoIni||"primeira")?"selected":""}>${v} (${durTxt(durTipo(k))})</option>`).join("")}</select></div>
       <div class="campo"><label>Período</label><select id="lPer"><option value="">Qualquer</option><option value="m">Manhã</option><option value="t">Tarde</option></select></div></div>
     <div class="linha2"><div class="campo"><label>A partir de</label><input id="lDe" type="date" value="${dia<hojeISO()?hojeISO():dia}"></div>
       <div class="campo"><label>Dia da semana</label><select id="lDs"><option value="">Qualquer</option>${DIAS_SEM.map((d,i)=>`<option value="${i}">${d}</option>`).join("")}</select></div></div>
@@ -795,18 +797,20 @@ function telaLivres(tipoIni, esperaId, nomeIni, esperaPac){
       $("#lRes",f).innerHTML = `<p class="mini">Procurando…</p>`;
       const ate = somaDias(de, 60); const cs = (await loja.consultas(de, ate)).filter(c=>c.status!=="cancelada");
       const achados = [], agora = new Date();
-      for (let d=de; d<=ate && achados.length<20; d=somaDias(d,1)){
+      for (let d=de; d<=ate && new Set(achados.map(x=>x[0])).size<8; d=somaDias(d,1)){
         if (ds!=="" && diaSemana(d)!==Number(ds)) continue;
         if (diaTodoBloqueado(d)) continue;
         const doD = cs.filter(c=>partes(new Date(c.inicio)).iso===d);
-        for (const [a,b] of EXPED) for (let m=minutos(a); m+dur<=minutos(b) && achados.length<20; m+=PASSO){
+        for (const [a,b] of EXPED) for (let m=minutos(a); m+dur<=minutos(b); m+=PASSO){
           if (pe==="m" && m>=12*60) continue; if (pe==="t" && m<12*60) continue;
           if (dataHora(d,hhmm(m))<=agora || bloqueioEm(d,hhmm(m),dur)) continue;
           if (doD.some(c=>{ const x=inicioMin(c); return m < x+(c.duracao_min||DUR) && m+dur > x; })) continue;
           achados.push([d,hhmm(m)]);
         }
       }
-      $("#lRes",f).innerHTML = achados.length ? achados.map(([d,h])=>`<div class="it"><span style="text-transform:capitalize">${nomeDia(d)} às ${horaBonita(h)}</span><button class="bt pri peq" data-l="${d}|${h}">Marcar</button></div>`).join("")
+      const porDia = {}; achados.forEach(([d,h]) => (porDia[d] ||= []).push(h));
+      $("#lRes",f).innerHTML = achados.length ? `<p class="mini">Toque no horário para marcar (${durTxt(dur)}).</p>` + Object.entries(porDia).map(([d,hs])=>`<div class="it" style="display:block"><b>${nomeDia(d).charAt(0).toUpperCase()+nomeDia(d).slice(1)}</b>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${hs.map(h=>`<button class="bt peq" data-l="${d}|${h}">${h}</button>`).join("")}</div></div>`).join("")
         : `<p class="mini">Nenhum horário livre nos 60 dias a partir dessa data.</p>`;
       $("#lRes",f).querySelectorAll("[data-l]").forEach(b => b.onclick = () => { const [d,h]=b.dataset.l.split("|"); fechar();
         formConsulta({ data:d, hora:h, tipo, esperaId, esperaPac, paciente_nome:nomeIni||"" }); });
@@ -898,8 +902,9 @@ async function imprimir(){
 function telaAjustes(){
   const ex = (i) => EXPED[i] || ["",""];
   abrirModal(`<h2>Ajustes da agenda</h2>
-    <div class="linha2"><div class="campo"><label>Duração da 1ª consulta (min)</label><input id="aP" type="number" min="10" max="240" step="5" value="${DUR}"></div>
-      <div class="campo"><label>Duração do retorno (min)</label><input id="aR" type="number" min="10" max="240" step="5" value="${DUR_R}"></div></div>
+    <div class="linha2" style="grid-template-columns:1fr 1fr 1fr"><div class="campo"><label>1ª vez (min)</label><input id="aP" type="number" min="15" max="240" step="15" value="${DUR}"></div>
+      <div class="campo"><label>Consulta (min)</label><input id="aC" type="number" min="15" max="240" step="15" value="${DUR_C}"></div>
+      <div class="campo"><label>Retorno (min)</label><input id="aR" type="number" min="15" max="240" step="15" value="${DUR_R}"></div></div>
     <h3>Expediente (todos os dias; folgas e feriados pelo Bloquear)</h3>
     <div class="linha2"><div class="campo"><label>Manhã: das</label><input id="a1" type="time" step="900" value="${ex(0)[0]}"></div><div class="campo"><label>às</label><input id="a2" type="time" step="900" value="${ex(0)[1]}"></div></div>
     <div class="linha2"><div class="campo"><label>Tarde: das (vazio = sem tarde)</label><input id="a3" type="time" step="900" value="${ex(1)[0]}"></div><div class="campo"><label>às</label><input id="a4" type="time" step="900" value="${ex(1)[1]}"></div></div>
@@ -907,13 +912,13 @@ function telaAjustes(){
     <div class="botoes"><button class="bt" id="aFechar">Fechar</button><button class="bt pri" id="aOk">Salvar</button></div>`, (f, fechar) => {
     $("#aFechar",f).onclick = fechar;
     $("#aOk",f).onclick = async () => {
-      const p = Number($("#aP",f).value), r = Number($("#aR",f).value);
-      if (!(p>=10 && p<=240 && r>=10 && r<=240)) return toast("A duração vai de 10 a 240 minutos.");
+      const p = Number($("#aP",f).value), cc = Number($("#aC",f).value), r = Number($("#aR",f).value);
+      if (![p,cc,r].every(x => x>=10 && x<=240)) return toast("A duração vai de 10 a 240 minutos.");
       const v = [["#a1","#a2"],["#a3","#a4"]].map(([x,y])=>[$(x,f).value,$(y,f).value]);
       if (!v[0][0] || !v[0][1] || minutos(v[0][1])<=minutos(v[0][0])) return toast("Confira o horário da manhã.");
       const per = [v[0]];
       if (v[1][0] || v[1][1]){ if (!v[1][0] || !v[1][1] || minutos(v[1][1])<=minutos(v[1][0]) || minutos(v[1][0])<minutos(v[0][1])) return toast("Confira o horário da tarde: começa depois do fim da manhã."); per.push(v[1]); }
-      const m = { duracao_primeira:p, duracao_retorno:r, duracao_padrao:p, expediente: per.map(x=>x.join("-")).join(",") };
+      const m = { duracao_primeira:p, duracao_consulta:cc, duracao_retorno:r, duracao_padrao:cc, expediente: per.map(x=>x.join("-")).join(",") };
       try { await loja.salvarConfig(m); } catch(e){ return toast("Não consegui salvar: "+e.message, 5000); }
       aplicarConfig(Object.fromEntries(Object.entries(m).map(([k,x])=>[k,String(x)]))); fechar(); toast("Ajustes salvos."); desenhar();
     };
@@ -1016,12 +1021,12 @@ async function formConsulta(c){
       <datalist id="dlPac">${cachePac.map(x=>`<option value="${esc(x.nome)}">`).join("")}</datalist>
       <span class="mini" id="fVinc"></span></div>
     <div class="linha2"><div class="campo"><label>Dia</label><input id="fData" type="date" value="${data}"></div>
-      <div class="campo"><label>Hora</label><input id="fHora" type="time" step="300" value="${hora}"></div></div>
+      <div class="campo"><label>Hora</label><input id="fHora" type="time" step="900" value="${hora}"></div></div>
     <div class="linha2"><div class="campo"><label>Tipo</label><select id="fTipo">
       ${!novo && !c.tipo ? `<option value="" selected>Não informado</option>` : ""}
       ${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}" ${k===c.tipo?"selected":""}>${v}</option>`).join("")}</select>
       <span class="mini" id="fTipoDica"></span></div>
-      <div class="campo"><label>Duração (min)</label><input id="fDur" type="number" min="10" step="5" value="${c.duracao_min||durTipo(c.tipo)}"></div></div>
+      <div class="campo"><label>Duração (min)</label><input id="fDur" type="number" min="15" step="15" value="${c.duracao_min||durTipo(c.tipo)}"></div></div>
     <div class="campo" style="margin-bottom:4px"><label>Situação</label></div>
     <div class="sits">${Object.entries(STATUS).map(([k,v])=>`<button type="button" class="s-${k} ${k===st?"sel":""}" data-st="${k}">${v}</button>`).join("")}</div>
     <div class="pgto"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="fPago" ${c.pago?"checked":""}> Consulta paga</label>
@@ -1042,7 +1047,7 @@ async function formConsulta(c){
     $("#fTipo",f).onchange = () => { tipoMexido = true; $("#fTipoDica",f).textContent=""; ajustaDur(); };
     const sugere = () => { if (tipoMexido) return; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value));
       const t = sugereTipo(ex); $("#fTipo",f).value = t; ajustaDur();
-      $("#fTipoDica",f).textContent = ex ? (t==="retorno" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
+      $("#fTipoDica",f).textContent = ex ? (t!=="primeira" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
     $("#fNome",f).oninput = () => { vinc(); sugere(); }; vinc(); sugere(); ajustaDur();
     f.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st = b.dataset.st; f.querySelectorAll("[data-st]").forEach(x=>x.classList.toggle("sel", x===b)); });
     $("#fForma",f).onchange = () => { if ($("#fForma",f).value) $("#fPago",f).checked = true; };
@@ -1234,7 +1239,7 @@ function mostrarPedido(f, ped, fechar){
     ${ped.acao==="marcar"?`<div class="campo"><label>Tipo</label><select id="vTipo">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>`:""}
     ${ped.acao!=="desmarcar" || !ped.data ? "" : ""}
     <div class="linha2"><div class="campo"><label>${ped.acao==="remarcar"?"Novo dia":"Dia"}</label><input id="vData" type="date" value="${esc(dataAlvo||"")}"></div>
-      <div class="campo"><label>${ped.acao==="remarcar"?"Nova hora":"Hora"}</label><input id="vHora" type="time" step="300" value="${esc(horaAlvo||"")}"></div></div>
+      <div class="campo"><label>${ped.acao==="remarcar"?"Nova hora":"Hora"}</label><input id="vHora" type="time" step="900" value="${esc(horaAlvo||"")}"></div></div>
     ${ped.duvida?`<div class="aviso">${esc(ped.duvida)}</div>`:""}
     <div class="botoes"><button class="bt pri" id="vOk">Confirmar</button></div></div>`;
   if ($("#vTipo",f)) {
@@ -1254,7 +1259,7 @@ function mostrarPedido(f, ped, fechar){
       if (conf && !confirm(`Já tem ${conf} nesse horário. Marcar mesmo assim?`)) return;
       const blq = bloqueioEm(d, h, durV); if (blq && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:durV, status:"agendada", tipo:$("#vTipo",f)?.value||null, observacao:ped.observacao||null, origem:"voz" });
-      toast(`Marcado${$("#vTipo",f)?.value==="retorno"?" (retorno)":" (1ª consulta)"}: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
+      toast(`Marcado (${(TIPOS[$("#vTipo",f)?.value]||"consulta").toLowerCase()}): ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
     } else {
       // acha a próxima consulta desse paciente (no dia falado, se houver)
       const h0=hojeISO(); const cs = (await loja.consultas(h0, somaDias(h0,120))).filter(c =>
