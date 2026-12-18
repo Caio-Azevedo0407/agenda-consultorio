@@ -431,6 +431,7 @@ function lojaDemo(){
     espera: esp.ler, salvarEspera: esp.salvar, apagarEspera: esp.apagar,
     notas: nts.ler, salvarNota: nts.salvar, apagarNota: nts.apagar,
     pedidos: ped.ler, salvarPedido: ped.salvar, apagarPedido: ped.apagar,
+    async salvarAparelho(){}, async testarAviso(){ throw new Error("demo"); },
     async ia(){ throw new Error("demo"); },
     async historico(){ return ler().consultas.slice().sort((a,b)=>a.inicio.localeCompare(b.inicio)); },
     async tudo(){ return ler(); },
@@ -469,11 +470,13 @@ async function lojaSupabase(){
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
-    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente","valor_primeira","valor_consulta"])).map(c=>[c.chave,c.valor])); },
+    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente","valor_primeira","valor_consulta","vapid_publica"])).map(c=>[c.chave,c.valor])); },
     async salvarConfig(m){ ok(await sb.from("config").upsert(Object.entries(m).map(([chave,valor])=>({chave, valor:String(valor)})))); },
     ...tabela("espera", "salvarEspera", "apagarEspera"),
     ...tabela("notas", "salvarNota", "apagarNota"),
     ...tabela("pedidos", "salvarPedido", "apagarPedido"),
+    async salvarAparelho(a){ ok(await sb.from("push_aparelhos").upsert(a, { onConflict:"endpoint" })); },
+    async testarAviso(){ const r = await sb.functions.invoke("avisar", { body:{ teste:true } }); if (r.error) throw new Error(r.error.message); return r.data; },
     async historico(){ return todas(() => sb.from("consultas").select("id,paciente_id,paciente_nome,inicio,status,tipo,duracao_min,pago").order("inicio").order("id")); },
     async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios(), espera: await this.espera().catch(()=>[]), notas: await this.notas().catch(()=>[]), pedidos: await this.pedidos().catch(()=>[]) }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
@@ -938,6 +941,27 @@ async function imprimir(){
 }
 
 // ---------- ajustes: duração e expediente ----------
+// Aviso com o app fechado (push, 18/12/2026). Cada aparelho que aceita fica em push_aparelhos;
+// o servidor (função avisar) manda o aviso quando entra pedido com possível urgência.
+const b64u = (t) => { const r = atob((t + "=".repeat((4 - t.length % 4) % 4)).replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const pushPossivel = () => !DEMO && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const nomeAparelho = () => { const u = navigator.userAgent; return /Android/.test(u) ? "Android" : /iPhone|iPad/.test(u) ? "iPhone/iPad" : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "Outro"; };
+async function ativarPush(pedir){
+  if (!pushPossivel()) return "sem";
+  let perm = Notification.permission;
+  if (perm === "default" && pedir) perm = await Notification.requestPermission();
+  if (perm !== "granted") return perm;
+  const chave = (await loja.config().catch(() => ({}))).vapid_publica; if (!chave) return "sem-chave";
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64u(chave) });
+  const j = sub.toJSON();
+  await loja.salvarAparelho({ endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth, aparelho:nomeAparelho(), visto_em:new Date().toISOString() });
+  return "ok";
+}
+const TXT_PUSH = { ok:"Ativado neste aparelho.", denied:"Bloqueado neste aparelho. Libere as notificações da agenda nas configurações do aparelho ou do navegador.",
+  default:"Ainda não ativado.", sem:"Este aparelho ou navegador não recebe avisos com o app fechado.", "sem-chave":"Servidor ainda sem a chave dos avisos." };
+
 function telaAjustes(){
   const ex = (i) => EXPED[i] || ["",""];
   abrirModal(`<h2>Ajustes da agenda</h2>
@@ -951,8 +975,17 @@ function telaAjustes(){
     <div class="linha2"><div class="campo"><label>Manhã: das</label><input id="a1" type="time" step="900" value="${ex(0)[0]}"></div><div class="campo"><label>às</label><input id="a2" type="time" step="900" value="${ex(0)[1]}"></div></div>
     <div class="linha2"><div class="campo"><label>Tarde: das (vazio = sem tarde)</label><input id="a3" type="time" step="900" value="${ex(1)[0]}"></div><div class="campo"><label>às</label><input id="a4" type="time" step="900" value="${ex(1)[1]}"></div></div>
     <p class="mini">O tempo entre a manhã e a tarde aparece na agenda como intervalo de almoço. Mudar a duração não altera as consultas já marcadas.</p>
+    <h3>Aviso de urgência com o app fechado</h3>
+    <p class="mini" id="aPushSit">${DEMO ? "Não funciona no modo demonstração." : "Conferindo..."}</p>
+    ${DEMO ? "" : `<div class="botoes" style="justify-content:flex-start;margin-top:0"><button class="bt peq" id="aPush">Ativar neste aparelho</button><button class="bt peq" id="aPushT">Mandar aviso de teste</button></div>`}
     <div class="botoes"><button class="bt" id="aFechar">Fechar</button><button class="bt pri" id="aOk">Salvar</button></div>`, (f, fechar) => {
     $("#aFechar",f).onclick = fechar;
+    if (!DEMO) {
+      const sit = (r) => { $("#aPushSit",f).textContent = TXT_PUSH[r] || r; };
+      sit(!pushPossivel() ? "sem" : Notification.permission === "granted" ? "ok" : Notification.permission);
+      $("#aPush",f).onclick = async () => { try { sit(await ativarPush(true)); } catch(e){ toast("Não ativou: "+e.message, 6000); } };
+      $("#aPushT",f).onclick = async () => { try { const r = await loja.testarAviso(); toast(`Aviso de teste enviado a ${r.enviados} de ${r.aparelhos} aparelho(s).` + (r.erros?.length ? " Falhas: "+r.erros.join("; ") : ""), 7000); } catch(e){ toast("Não enviou: "+e.message, 6000); } };
+    }
     $("#aOk",f).onclick = async () => {
       const p = Number($("#aP",f).value), cc = Number($("#aC",f).value), r = Number($("#aR",f).value);
       if (![p,cc,r].every(x => x>=10 && x<=240)) return toast("A duração vai de 10 a 240 minutos.");
@@ -1374,7 +1407,7 @@ function interpretarLocal(texto){
 // =====================================================================
 document.querySelectorAll("nav.abas button").forEach(b => b.onclick = () => {
   // aviso do computador para urgência: pede permissão no primeiro clique em Pedidos
-  if (b.dataset.aba==="pedidos" && "Notification" in window && Notification.permission==="default") Notification.requestPermission().catch(()=>{});
+  if (b.dataset.aba==="pedidos" && pushPossivel() && Notification.permission==="default") ativarPush(true).catch(()=>{});
   trocarAba(b.dataset.aba); });
 $("#btPedido").onclick = () => formPedido();
 $("#ant").onclick = () => { dia = somaDias(dia, modoSemana?-7:-1); desenhar(); };
@@ -1436,8 +1469,8 @@ const TRIAGEM = [
   "Teve pensamento de se machucar ou de não querer viver?",
   "(Mulheres) Está grávida, amamentando ou planejando engravidar?",
 ];
-// CVV 188: conferir o número antes de publicar para pacientes (decisoes.md, item 3).
-const TXT_URG = "Se for uma situação de urgência, procure agora o pronto-socorro mais próximo ou ligue para o SAMU (192). Em caso de sofrimento emocional ou pensamento de se machucar, ligue também para o CVV (188), que atende 24 horas. Vou avisar o Dr. Walmir agora.";
+// CVV 188: conferido em 18/12/2026 (cvv.org.br e gov.br/saude): gratuito, 24 h, todo o Brasil. Texto ainda depende do Dr. Walmir aprovar.
+const TXT_URG = "Se for uma situação de urgência, procure agora o pronto-socorro mais próximo ou ligue para o SAMU (192). Em caso de sofrimento emocional ou pensamento de se machucar, ligue também para o CVV (188), que atende 24 horas. Vou avisar o Dr. Walmir assim que possível.";
 const TXT_PERG = () => "Para o Dr. Walmir avaliar o pedido de receita, responda por favor:\n" + TRIAGEM.map((q,i)=>`${i+1}. ${q}`).join("\n");
 const dataBR = (iso) => iso ? iso.split("-").reverse().join("/") : "";
 // Dias úteis: pula sábado, domingo e feriados da agenda.
@@ -1582,7 +1615,8 @@ function avisoUrgencia(){
   if (!novas.length) return;
   novas.forEach(x => urgVistas.add(x.id));
   const txt = novas.map(x => `${x.paciente_nome}${x.descricao?`: ${x.descricao}`:""}`).join("\n");
-  if (document.hidden && "Notification" in window && Notification.permission==="granted") { try { new Notification("Possível urgência", { body: txt, requireInteraction:true }); } catch {} }
+  // mesma etiqueta do aviso do servidor: o aparelho mostra um só; sem nome de paciente (tela bloqueada)
+  if (document.hidden && "Notification" in window && Notification.permission==="granted") novas.forEach(x => { try { new Notification("Possível urgência", { body:"Novo pedido com possível urgência. Abra a agenda, aba Pedidos.", tag:"urg-"+x.id, requireInteraction:true }); } catch {} });
   abrirModal(`<h2>Possível urgência</h2><p style="white-space:pre-line">${esc(txt)}</p>
     <p class="mini">O paciente foi orientado a procurar o pronto-socorro ou o SAMU (192). O aviso fica no alto da tela até alguém marcar Ciente.</p>
     <div class="botoes"><button class="bt" id="uDepois">Ver depois</button><button class="bt pri" id="uVer">Abrir pedidos</button></div>`, (f, fechar) => {
@@ -1614,7 +1648,7 @@ async function telaLogin(sb){
   loja.ouvir(() => desenhar());
   if (!Reconhecedor) $("#dicaMic").textContent = "Toque para digitar o pedido";
   await desenhar();
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").then(() => ativarPush(false)).catch(()=>{});
 } catch (e) {
   $("#agenda").innerHTML = `<div class="aviso">Sem conexão com o servidor agora. Confira a internet e tente de novo.<div class="botoes" style="justify-content:flex-start"><button class="bt pri" onclick="location.reload()">Tentar de novo</button></div></div>`;
 } })();
