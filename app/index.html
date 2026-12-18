@@ -335,7 +335,7 @@ const CFG = window.AGENDA_CONFIG || {};
 const DEMO = !CFG.supabaseUrl || !CFG.supabaseAnon;
 const FUSO = "America/Sao_Paulo";
 // Duração e expediente vêm da tabela config (Ajustes); config.js é só o valor inicial.
-let DUR = 90, DUR_C = CFG.duracaoPadrao || 60, DUR_R = 30;   // 1ª vez, consulta, retorno (valores do dono, 18/12/2026)
+let DUR = 90, DUR_C = CFG.duracaoPadrao || 30, DUR_R = 30;   // 1ª vez, consulta, retorno (consulta 30 min: dono, 18/12/2026)
 let EXPED = CFG.expediente || [["08:00","12:00"],["13:00","19:00"]];
 let VAL_P = 1000, VAL_C = 800;   // 1ª vez e demais consultas, em R$ (Dr. Walmir, 18/12/2026); retorno sem cobrança
 const durTipo = (t) => t==="retorno" ? DUR_R : t==="consulta" ? DUR_C : DUR;
@@ -424,6 +424,9 @@ function lojaDemo(){
     async pacientes(){ return ler().pacientes.slice().sort((a,b)=>a.nome.localeCompare(b.nome)); },
     async salvarPaciente(p){ const d=ler(); p.id ||= uid(); const i=d.pacientes.findIndex(x=>x.id===p.id);
       i>=0? d.pacientes[i]={...d.pacientes[i],...p} : d.pacientes.push(p); gravar(d); return p; },
+    async excluirPaciente(id, paraId){ const d=ler();
+      for (const t of ["consultas","espera","pedidos"]) for (const x of d[t]||[]) if (x.paciente_id===id) x.paciente_id = paraId || null;
+      d.pacientes=d.pacientes.filter(x=>x.id!==id); gravar(d); },
     async falhas(){ return []; },
     async bloqueios(){ return ler().bloqueios || []; },
     async estado(){ return null; },
@@ -470,6 +473,11 @@ async function lojaSupabase(){
     async salvarPaciente(p){ const x={...p}; x.atualizado_em=new Date().toISOString();
       if (x.id) { const id=x.id; delete x.id; return ok(await sb.from("pacientes").update(x).eq("id",id).select().single()); }
       return ok(await sb.from("pacientes").insert(x).select().single()); },
+    // Excluir (cadastro duplicado, 18/12/2026): com paraId, consultas, lista de espera e pedidos passam para o outro cadastro.
+    // Sem paraId, ficam sem cadastro (o banco solta o vínculo) e aparecem nas Pendências.
+    async excluirPaciente(id, paraId){
+      if (paraId) for (const t of ["consultas","espera","pedidos"]) ok(await sb.from(t).update({ paciente_id:paraId }).eq("paciente_id", id));
+      ok(await sb.from("pacientes").delete().eq("id", id)); },
     async falhas(){ return ok(await sb.from("mensagens").select("consulta_id, erro, criado_em").eq("situacao","falhou")); },
     async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
     async estado(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["ultima_rodada","ultimo_backup","envio_ativo","wa_conexao"])).map(c=>[c.chave,c.valor])); },
@@ -1251,9 +1259,29 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       <input data-k="${k}" type="${tipo||"text"}" value="${esc((k==="telefone"||k==="telefone2")&&p[k]?fmtTel(telParaBanco(p[k])||p[k]):p[k]||"")}" ${k==="telefone"||k==="telefone2"?'inputmode="tel"':""}></div>`).join("")}
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pSemW" ${p.sem_whatsapp?"checked":""} style="width:auto"> Não quer receber lembrete por WhatsApp</label>
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pTel2" ${p.lembrete_tel2===false?"":"checked"} style="width:auto"> Mandar o lembrete também no 2º telefone</label>
-    <div class="botoes"><button class="bt" id="pFechar">Fechar</button><button class="bt pri" id="pSalvar">Salvar</button></div>`,
+    <div class="botoes">${p.id?`<button class="bt perigo" id="pExcluir" style="margin-right:auto">Excluir paciente</button>`:""}<button class="bt" id="pFechar">Fechar</button><button class="bt pri" id="pSalvar">Salvar</button></div>`,
   (f, fechar) => {
     $("#pFechar",f).onclick = fechar;
+    if (p.id) $("#pExcluir",f).onclick = async () => {
+      // Cadastro duplicado: se há outro com o mesmo nome, as consultas passam para ele e os campos vazios dele
+      // são completados com os deste. Sem duplicado, as consultas ficam sem cadastro (Pendências).
+      const dup = cachePac.find(x => x.id!==p.id && semAcento(x.nome)===semAcento(p.nome));
+      const n = r ? r.cs.length : 0;
+      const msg = dup
+        ? `Excluir este cadastro de ${p.nome}?\n\nExiste outro cadastro com o mesmo nome${dup.telefone?" ("+fmtTel(dup.telefone)+")":""}. ${n?`As ${n} consulta(s) deste passam para o outro, e `:""}os dados que faltarem no outro são copiados deste.`
+        : `Excluir o cadastro de ${p.nome}?\n\n${n?`As ${n} consulta(s) dele continuam na agenda, mas sem cadastro (aparecem em Pendências). `:""}Não dá para desfazer.`;
+      if (!confirm(msg)) return;
+      try {
+        if (dup) {
+          const completa = { id:dup.id };
+          for (const [k] of CAMPOS) if (!dup[k] && p[k]) completa[k] = p[k];
+          if (!dup.telefone2 && p.telefone && dup.telefone && p.telefone!==dup.telefone && !completa.telefone2) { completa.telefone2 = p.telefone; completa.contato_nome2 = p.contato_nome || null; }
+          if (Object.keys(completa).length > 1) await loja.salvarPaciente(completa);
+        }
+        await loja.excluirPaciente(p.id, dup?.id || null);
+        fechar(); toast(dup ? "Cadastro duplicado excluído; ficou o outro." : "Paciente excluído."); desenhar();
+      } catch(e){ toast("Não consegui excluir: " + e.message, 6000); }
+    };
     if (r) $("#pMarcar",f).onclick = () => { fechar(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p.nome, tipo:sugereTipo(p) }); };
     $("#pSalvar",f).onclick = async () => {
       const novo = { ...(p.id?{id:p.id}:{}), origem: p.origem || "manual" };

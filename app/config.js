@@ -5,5 +5,5 @@ window.AGENDA_CONFIG = {
   supabaseAnon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdlZGZlZGhzZHBjZnR2cXR5em1xIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODk4MTcsImV4cCI6MjExMzA2NTgxN30.ts6bW8id9v_geweYCzNwlMmUUaZEhx2mQK-Q32DyuFk",
   nomeConsultorio: "Clínica Neuropsiquiátrica",
   expediente: [["08:00", "12:00"], ["13:00", "19:00"]],
-  duracaoPadrao: 60,
+  duracaoPadrao: 30,
 };

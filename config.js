@@ -5,5 +5,5 @@ window.AGENDA_CONFIG = {
   supabaseAnon: "",
   nomeConsultorio: "Clínica Neuropsiquiátrica",
   expediente: [["08:00", "12:00"], ["13:00", "19:00"]],
-  duracaoPadrao: 60,
+  duracaoPadrao: 30,
 };
