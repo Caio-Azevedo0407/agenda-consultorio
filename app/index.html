@@ -446,7 +446,7 @@ async function lojaSupabase(){
       return ok(await sb.from("pacientes").insert(x).select().single()); },
     async falhas(){ return ok(await sb.from("mensagens").select("consulta_id, erro, criado_em").eq("situacao","falhou")); },
     async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
-    async estado(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["ultima_rodada","ultimo_backup","envio_ativo"])).map(c=>[c.chave,c.valor])); },
+    async estado(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["ultima_rodada","ultimo_backup","envio_ativo","wa_conexao"])).map(c=>[c.chave,c.valor])); },
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
@@ -757,7 +757,7 @@ function ligarArrastar(el){
 async function remarcarPara(c, d, h){
   const antes = partes(new Date(c.inicio)); if (antes.iso===d && antes.hora===h) return;
   const ini = dataHora(d,h), dur = c.duracao_min||DUR;
-  if (ini<=new Date()) return toast("Esse horário já passou. Para registrar algo antigo, abra a consulta.", 5000);
+  if (ini<=new Date()) return toast("Esse horário já passou.", 5000);
   if (!confirm(`Remarcar ${nomeC(c)} para ${nomeDia(d)} às ${horaBonita(h)}?`)) return;
   if (!noExpediente(h, dur) && !confirm(`${horaBonita(h)} a ${horaBonita(hhmm(minutos(h)+dur))} fica fora do expediente (ou no almoço). Remarcar mesmo assim?`)) return;
   const conf = await ocupado(ini, c.id, dur); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
@@ -979,6 +979,7 @@ async function desenharPendencias(){
     const hrs = (d) => d ? (Date.now()-d.getTime())/3.6e6 : Infinity;
     // envio desligado é escolha (WhatsApp entra depois): não vira alerta para a secretária
     if (hrs(quando(est.ultima_rodada)) > 3) alertas.push("A rotina de lembretes não roda há mais de 3 horas. Avise o Caio.");
+    if (String(est.wa_conexao||"").startsWith("caiu")) alertas.push("O WhatsApp automático desconectou (troca de celular ou app sem abrir há 2 semanas). Os lembretes pararam. Avise o Caio.");
     if (hrs(quando(est.ultimo_backup)) > 36) alertas.push("O backup diário está atrasado. Avise o Caio.");
     else if (est.ultimo_backup && /drive=erro/.test(est.ultimo_backup)) alertas.push("A cópia do backup no Google Drive não está saindo. Avise o Caio.");
   }
@@ -999,7 +1000,8 @@ async function desenharPendencias(){
 }
 
 function fmtTel(t){ const d=String(t).replace(/\D/g,"").replace(/^55/,""); return d.length===11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:d.length===10?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:esc(t); }
-function telParaBanco(t){ let d=String(t||"").replace(/\D/g,""); if (d.length===10||d.length===11) d="55"+d; return d; }
+// Sem DDD (8 dígitos fixo ou 9 dígitos celular), vale o DDD 11 de Atibaia (decisão do dono, 18/12/2026).
+function telParaBanco(t){ let d=String(t||"").replace(/\D/g,""); if (d[0]==="0"&&(d.length===11||d.length===12)) d=d.slice(1); if (d.length===8||(d.length===9&&d[0]==="9")) d="11"+d; if (d.length===10||d.length===11) d="55"+d; return d; }
 
 // ---------- encontrar paciente pelo nome falado ----------
 function candidatos(nome){
@@ -1065,6 +1067,7 @@ async function formConsulta(c){
       }
       const blq = bloqueioEm($("#fData",f).value, $("#fHora",f).value, dur);
       const mudouData = !!c.inicio && new Date(c.inicio).getTime()!==ini.getTime();
+      if ((novo || mudouData) && ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000);
       if (blq && (novo || mudouData) && st!=="cancelada" && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       if ((novo || mudouData) && st!=="cancelada" && !noExpediente($("#fHora",f).value, dur)
         && !confirm(`${horaBonita($("#fHora",f).value)} a ${horaBonita(hhmm(minutos($("#fHora",f).value)+dur))} fica fora do expediente (ou no almoço). Marcar mesmo assim?`)) return;
@@ -1228,6 +1231,10 @@ function mostrarPedido(f, ped, fechar){
   const exato = exatos.length===1 ? exatos[0] : null;
   if (exato) cands = [exato, ...cands.filter(p=>p!==exato)];
   const verbo = {marcar:"Marcar",remarcar:"Remarcar",desmarcar:"Desmarcar"}[ped.acao] || ped.acao;
+  // Marcar/remarcar nunca cai no passado: "20 de abril" dito em dezembro é abril do ano que vem (dono, 18/12/2026).
+  const praFrente = (iso) => { if (!iso) return iso; const h=partes(new Date()).iso; let x=iso; while (x<h) x=`${Number(x.slice(0,4))+1}${x.slice(4)}`; return x; };
+  if (ped.acao==="marcar") ped.data = praFrente(ped.data);
+  if (ped.acao==="remarcar") ped.nova_data = praFrente(ped.nova_data);
   const dataAlvo = ped.acao==="remarcar" ? (ped.nova_data||ped.data) : ped.data;
   const horaAlvo = ped.acao==="remarcar" ? (ped.nova_hora||ped.hora) : ped.hora;
   box.innerHTML = `<div class="cartao">
@@ -1255,7 +1262,7 @@ function mostrarPedido(f, ped, fechar){
     if (ped.acao==="marcar"){
       if (!d||!h) return toast("Falta dia ou hora.");
       const durV = ped.duracao_min || durTipo($("#vTipo",f)?.value);
-      const ini = dataHora(d,h); const conf = await ocupado(ini, null, durV);
+      const ini = dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf = await ocupado(ini, null, durV);
       if (conf && !confirm(`Já tem ${conf} nesse horário. Marcar mesmo assim?`)) return;
       const blq = bloqueioEm(d, h, durV); if (blq && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:durV, status:"agendada", tipo:$("#vTipo",f)?.value||null, observacao:ped.observacao||null, origem:"voz" });
@@ -1270,7 +1277,7 @@ function mostrarPedido(f, ped, fechar){
       const alvo = cs[0]; if (!alvo) return toast("Não achei consulta futura desse paciente.");
       if (ped.acao==="desmarcar"){ await loja.salvarConsulta({ id:alvo.id, status:"cancelada" }); toast(`Desmarcado: ${nome}.`); }
       else { if (!d||!h) return toast("Falta o novo dia ou hora.");
-        const ini=dataHora(d,h); const conf=await ocupado(ini, alvo.id, alvo.duracao_min||DUR); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
+        const ini=dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf=await ocupado(ini, alvo.id, alvo.duracao_min||DUR); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
         const blq = bloqueioEm(d, h, alvo.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
         await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", ...zeraAvisos }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
     }
