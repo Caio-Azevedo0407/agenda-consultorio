@@ -1083,6 +1083,8 @@ async function desenharPendencias(){
 
 function fmtTel(t){ const d=String(t).replace(/\D/g,"").replace(/^55/,""); return d.length===11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:d.length===10?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:esc(t); }
 // Sem DDD (8 dígitos fixo ou 9 dígitos celular), vale o DDD 11 de Atibaia (decisão do dono, 18/12/2026).
+// Ao sair de qualquer campo de telefone, completa o DDD 11 e formata na hora (antes só completava ao salvar).
+document.addEventListener("focusout", e => { const i=e.target; if (i?.matches?.('input[inputmode="tel"]') && i.value.trim()) { const d=telParaBanco(i.value); if (d.length>=12) i.value=fmtTel(d); } });
 function telParaBanco(t){ let d=String(t||"").replace(/\D/g,""); if (d[0]==="0"&&(d.length===11||d.length===12)) d=d.slice(1); if (d.length===8||(d.length===9&&d[0]==="9")) d="11"+d; if (d.length===10||d.length===11) d="55"+d; return d; }
 
 // ---------- encontrar paciente pelo nome falado ----------
@@ -1210,7 +1212,7 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
   abrirModal(`<h2>${p.id?esc(p.nome):"Novo paciente"}</h2>
     ${aviso?`<div class="aviso">${aviso}</div>`:""}${hist}
     ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" — conferir":""}</label>
-      <input data-k="${k}" type="${tipo||"text"}" value="${esc(k==="telefone"&&p[k]?fmtTel(p[k]):p[k]||"")}" ${k==="telefone"?'inputmode="tel"':""}></div>`).join("")}
+      <input data-k="${k}" type="${tipo||"text"}" value="${esc(k==="telefone"&&p[k]?fmtTel(telParaBanco(p[k])||p[k]):p[k]||"")}" ${k==="telefone"?'inputmode="tel"':""}></div>`).join("")}
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pSemW" ${p.sem_whatsapp?"checked":""} style="width:auto"> Não quer receber lembrete por WhatsApp</label>
     <div class="botoes"><button class="bt" id="pFechar">Fechar</button><button class="bt pri" id="pSalvar">Salvar</button></div>`,
   (f, fechar) => {
