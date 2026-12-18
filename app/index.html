@@ -825,7 +825,7 @@ async function remarcarPara(c, d, h){
 function desenharBusca(){
   const q = semAcento($("#buscaAg").value), box = $("#resBusca"), dig = q.replace(/\D/g,"");
   if (q.length<2){ box.classList.add("oculto"); return; }
-  const r = cachePac.filter(p => semAcento(p.nome).includes(q) || (dig.length>=4 && (p.telefone||"").includes(dig))).slice(0,10);
+  const r = cachePac.filter(p => semAcento(p.nome).includes(q) || (dig.length>=4 && ((p.telefone||"")+" "+(p.telefone2||"")).includes(dig))).slice(0,10);
   box.innerHTML = r.map(p => { const x=resumoPaciente(p); const pp=x.prox?partes(new Date(x.prox.inicio)):null;
     return `<button data-p="${p.id}"><span><b>${esc(p.nome)}</b><br><span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}</span></span>
       <span class="mini">${pp?`Próxima: ${pp.br} ${pp.hora}`:x.ultima?`Última: ${br(x.ultima)}`:"Nada marcado"}</span></button>`; }).join("")
@@ -1040,7 +1040,7 @@ function telaAjustes(){
 function desenharPacientes(){
   const q = semAcento($("#buscaPac").value);
   const filtro = $("#filtroPac").value;
-  let lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || (p.telefone||"").includes(q.replace(/\D/g,"")||"§"))
+  let lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || ((p.telefone||"")+" "+(p.telefone2||"")).includes(q.replace(/\D/g,"")||"§"))
     .map(p => ({p, r: resumoPaciente(p)}));
   const FILTROS = {
     todos: () => true,
@@ -1060,7 +1060,7 @@ function desenharPacientes(){
     const ult = r.ultima ? `Última: <b>${br(r.ultima)}</b> <span class="${r.dias>365?"velho":""}">(${tempo(r.dias)})</span>` : "Nenhuma consulta registrada";
     const prox = pp ? ` · Próxima: <b>${pp.br} ${horaBonita(pp.hora)}</b>${r.prox.tipo?` (${TIPOS[r.prox.tipo].toLowerCase()})`:""}` : " · Nada marcado";
     return `<button class="pac" data-p="${p.id}"><span><b>${esc(p.nome)}</b><br>
-    <span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}${p.contato_nome?" — "+esc(p.contato_nome):""}${p.cidade?" · "+esc(p.cidade):""}</span>
+    <span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}${p.contato_nome?" — "+esc(p.contato_nome):""}${p.telefone2?" · "+fmtTel(p.telefone2)+(p.contato_nome2?" — "+esc(p.contato_nome2):""):""}${p.cidade?" · "+esc(p.cidade):""}</span>
     <span class="mini sit">${ult}${prox}</span></span><span class="mini">abrir ›</span></button>`; }).join("")
     || `<div class="vazio">Nenhum paciente${q?" com esse nome":""}${filtro!=="todos"?" neste filtro":""}.</div>`;
   $("#listaPac").querySelectorAll("[data-p]").forEach(b => b.onclick = () => formPaciente(cachePac.find(p=>p.id===b.dataset.p)));
@@ -1223,6 +1223,7 @@ async function ocupado(ini, ignorarId, dur=DUR){
 
 // ---------- formulário de paciente ----------
 const CAMPOS = [["nome","Nome completo"],["telefone","Telefone (WhatsApp)"],["contato_nome","Quem atende esse telefone"],
+  ["telefone2","2º telefone (WhatsApp)"],["contato_nome2","Quem atende o 2º telefone"],
   ["nascimento","Nascimento","date"],["sexo","Sexo"],["nome_mae","Nome da mãe"],["cpf","CPF"],["rg","RG"],
   ["email","E-mail"],["endereco","Endereço"],["bairro","Bairro"],["cep","CEP"],["cidade","Cidade"],
   ["escolaridade","Escolaridade"],["estado_civil","Estado civil"],["profissao","Profissão"],["data_ficha","Data da ficha","date"],
@@ -1242,8 +1243,9 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
   abrirModal(`<h2>${p.id?esc(p.nome):"Novo paciente"}</h2>
     ${aviso?`<div class="aviso">${aviso}</div>`:""}${hist}
     ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" — conferir":""}</label>
-      <input data-k="${k}" type="${tipo||"text"}" value="${esc(k==="telefone"&&p[k]?fmtTel(telParaBanco(p[k])||p[k]):p[k]||"")}" ${k==="telefone"?'inputmode="tel"':""}></div>`).join("")}
+      <input data-k="${k}" type="${tipo||"text"}" value="${esc((k==="telefone"||k==="telefone2")&&p[k]?fmtTel(telParaBanco(p[k])||p[k]):p[k]||"")}" ${k==="telefone"||k==="telefone2"?'inputmode="tel"':""}></div>`).join("")}
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pSemW" ${p.sem_whatsapp?"checked":""} style="width:auto"> Não quer receber lembrete por WhatsApp</label>
+    <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pTel2" ${p.lembrete_tel2===false?"":"checked"} style="width:auto"> Mandar o lembrete também no 2º telefone</label>
     <div class="botoes"><button class="bt" id="pFechar">Fechar</button><button class="bt pri" id="pSalvar">Salvar</button></div>`,
   (f, fechar) => {
     $("#pFechar",f).onclick = fechar;
@@ -1252,8 +1254,12 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       const novo = { ...(p.id?{id:p.id}:{}), origem: p.origem || "manual" };
       f.querySelectorAll("[data-k]").forEach(i => novo[i.dataset.k] = i.value.trim() || null);
       novo.sem_whatsapp = $("#pSemW",f).checked;
+      novo.lembrete_tel2 = $("#pTel2",f).checked;
       if (!novo.nome) return toast("Falta o nome.");
       novo.telefone = telParaBanco(novo.telefone) || null;
+      novo.telefone2 = telParaBanco(novo.telefone2) || null;
+      if (novo.telefone2 && novo.telefone2 === novo.telefone) novo.telefone2 = null;
+      if (!novo.telefone && novo.telefone2) { novo.telefone = novo.telefone2; novo.contato_nome = novo.contato_nome || novo.contato_nome2; novo.telefone2 = null; novo.contato_nome2 = null; }
       const dup = cachePac.find(x => x.id!==novo.id && semAcento(x.nome)===semAcento(novo.nome));
       if (dup && !confirm("Já existe paciente com esse nome. Salvar outro mesmo assim?")) return;
       const salvo = await loja.salvarPaciente(novo);
