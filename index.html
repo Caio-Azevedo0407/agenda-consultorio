@@ -177,6 +177,9 @@ aside.lateral h2{font-size:17px;margin:0;padding:12px 14px 4px;font-weight:650}
 .marca{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;font-size:15px} .marca input{margin-top:3px}
 .marca.urg{color:var(--erro);font-weight:600}
 h3.grupo-ped{font-size:15px;margin:18px 0 8px;color:var(--cor-esc)}
+.conversa{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;max-height:320px;overflow:auto;background:#f7f8f9;border:1px solid var(--linha2);border-radius:3px;padding:8px}
+.bal{max-width:85%;padding:6px 9px;border-radius:3px;white-space:pre-line;font-size:15px} .bal .mini{display:block;font-size:11px}
+.bal.bp{align-self:flex-start;background:#fff;border:1px solid var(--linha)} .bal.bc{align-self:flex-end;background:var(--cor-claro)}
 dl.tri{margin:0 0 10px} dl.tri dt{font-size:13px;color:var(--suave);font-weight:600;margin-top:6px} dl.tri dd{margin:2px 0 0}
 
 /* janelas */
@@ -432,6 +435,8 @@ function lojaDemo(){
     notas: nts.ler, salvarNota: nts.salvar, apagarNota: nts.apagar,
     pedidos: ped.ler, salvarPedido: ped.salvar, apagarPedido: ped.apagar,
     async salvarAparelho(){}, async testarAviso(){ throw new Error("demo"); },
+    async responderWA(id, texto, situacao){ const d=ler(); const x=(d.pedidos||[]).find(y=>y.id===id); if (!x) throw new Error("pedido não encontrado");
+      x.conversa=[...(x.conversa||[]), {de:"clinica", texto, em:new Date().toISOString()}]; x.respondido_em=new Date().toISOString(); if (situacao) x.situacao=situacao; gravar(d); return {ok:true}; },
     async ia(){ throw new Error("demo"); },
     async historico(){ return ler().consultas.slice().sort((a,b)=>a.inicio.localeCompare(b.inicio)); },
     async tudo(){ return ler(); },
@@ -477,6 +482,8 @@ async function lojaSupabase(){
     ...tabela("pedidos", "salvarPedido", "apagarPedido"),
     async salvarAparelho(a){ ok(await sb.from("push_aparelhos").upsert(a, { onConflict:"endpoint" })); },
     async testarAviso(){ const r = await sb.functions.invoke("avisar", { body:{ teste:true } }); if (r.error) throw new Error(r.error.message); return r.data; },
+    async responderWA(pedido_id, texto, situacao){ const r = await sb.functions.invoke("responder", { body:{ pedido_id, texto, situacao } });
+      if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).erro || m; } catch {} throw new Error(m); } return r.data; },
     async historico(){ return todas(() => sb.from("consultas").select("id,paciente_id,paciente_nome,inicio,status,tipo,duracao_min,pago").order("inicio").order("id")); },
     async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios(), espera: await this.espera().catch(()=>[]), notas: await this.notas().catch(()=>[]), pedidos: await this.pedidos().catch(()=>[]) }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
@@ -1456,8 +1463,8 @@ if (CFG.nomeConsultorio) $("#tituloApp").textContent = CFG.nomeConsultorio;
 // Login único: o "Para o Dr. Walmir" é uma fila na mesma tela, não um perfil separado.
 // Regras: regras/decisoes.md (receita 90 dias + triagem; relatório 6 meses e 20 dias úteis;
 // atestado; urgência sem classificar: orienta SAMU/PS e avisa no sistema).
-const TIPOS_PED = { receita:"Receita", relatorio:"Relatório", atestado:"Atestado", documento:"Documento ou formulário", outro:"Outro assunto" };
-const SIT_PED = { medico:"Para o Dr. Walmir", consulta:"Aguardando consulta", preparo:"Em preparo", pronto:"Pronto para entregar", entregue:"Entregue", recusado:"Recusado" };
+const TIPOS_PED = { receita:"Receita", relatorio:"Relatório", atestado:"Atestado", documento:"Documento ou formulário", agenda:"Agenda (marcar, preço, horário)", outro:"Outro assunto" };
+const SIT_PED = { responder:"Responder no WhatsApp", medico:"Para o Dr. Walmir", consulta:"Aguardando consulta", preparo:"Em andamento", pronto:"Pronto para entregar", entregue:"Entregue", recusado:"Recusado" };
 const TRIAGEM = [
   "Qual remédio precisa e em que dose está tomando hoje?",
   "Está tomando como foi receitado? Parou ou mudou algo por conta própria?",
@@ -1478,7 +1485,7 @@ function somaDiasUteis(iso, n){ let d=iso; while (n>0){ d=somaDias(d,1); const s
 const pacDoNome = (nome) => cachePac.find(x => x.nome.trim().toLowerCase()===String(nome||"").trim().toLowerCase()) || null;
 let cachePed = [];
 const urgAbertas = () => cachePed.filter(x => x.urgencia && !x.urgencia_ciente_em);
-const pedAbertos = () => cachePed.filter(x => ["medico","preparo","pronto"].includes(x.situacao));
+const pedAbertos = () => cachePed.filter(x => ["responder","medico","pronto"].includes(x.situacao));
 
 // O que a regra diz para este paciente e este tipo (sem decidir pelo médico).
 function regraPedido(p, tipo, mudou){
@@ -1502,6 +1509,7 @@ function regraPedido(p, tipo, mudou){
   }
   if (tipo==="atestado") return { situacao:"medico", ult, aviso:"Atestado só para dia em que o paciente foi atendido aqui; o Dr. Walmir confere o prontuário e emite.",
     resposta:"O atestado só pode ser emitido para o dia em que o senhor/a senhora foi atendido(a) aqui. Se foi atendido(a) nessa data, o Dr. Walmir confere o prontuário e emite. Se não, posso ver um horário para consulta." };
+  if (tipo==="agenda") return { situacao:"preparo", ult, aviso:"Marcar, remarcar, desmarcar, preço ou horário: a secretária resolve na agenda.", resposta:"" };
   if (tipo==="documento") return { situacao:"medico", ult, aviso:"Formulário de escola, de advogado ou quesitos não são preenchidos; o Dr. Walmir decide o que oferecer (relatório próprio).",
     resposta:"O Dr. Walmir não preenche formulários nem quesitos de terceiros. Ele pode fazer o relatório próprio dele, com base na avaliação clínica. Vou passar o pedido a ele e retorno." };
   return { situacao:"medico", ult, aviso:"Vai para o Dr. Walmir decidir.", resposta:"" };
@@ -1567,6 +1575,10 @@ function verPedido(x){
     ${x.urgencia ? `<div class="aviso erro"><b>Possível urgência.</b> ${x.urgencia_ciente_em ? `Ciente em ${new Date(x.urgencia_ciente_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}.` : `<button class="bt peq" id="vCiente">Ciente</button>`}</div>` : ""}
     ${x.descricao ? `<p>${esc(x.descricao)}</p>` : ""}
     ${x.mudou_quadro ? `<p><b>O paciente contou mudança do quadro.</b></p>` : ""}
+    ${x.conversa?.length ? `<h3>Conversa no WhatsApp</h3><div class="conversa">${x.conversa.map(m=>`<div class="bal ${m.de==="paciente"?"bp":"bc"}"><span class="mini">${m.de==="paciente"?"Paciente":m.auto?"Resposta automática":"Clínica"} · ${new Date(m.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</span>${esc(m.texto)}</div>`).join("")}</div>` : ""}
+    ${x.origem==="whatsapp" && x.telefone ? `<div class="campo"><label>Responder pelo WhatsApp da clínica</label><textarea id="vResp" rows="4" placeholder="Escreva ou use a resposta pronta"></textarea>
+      <div class="botoes" style="justify-content:flex-start;margin-top:4px">${regraPedido(p, x.tipo, x.mudou_quadro).resposta ? `<button class="bt peq" id="vPronta">Usar resposta pronta</button>` : ""}<button class="bt peq pri" id="vEnviar">Enviar pelo WhatsApp</button></div>
+      <p class="mini">Sai do número da clínica. Só funciona até 24 h depois da última mensagem do paciente; depois disso, responda pelo celular.</p></div>` : ""}
     ${x.triagem?.length ? `<h3>Triagem da receita</h3><dl class="tri">${x.triagem.map(t=>`<dt>${esc(t.pergunta)}</dt><dd>${esc(t.resposta)}</dd>`).join("")}</dl>` : ""}
     <div class="campo"><label>Decisão do Dr. Walmir / anotação</label><textarea id="vDec" rows="3">${esc(x.decisao||"")}</textarea></div>
     <div class="campo"><label>Situação</label><div class="acoes" style="margin:0">${Object.entries(SIT_PED).map(([k,v])=>`<button class="bt peq ${x.situacao===k?"ativo":""}" data-sit="${k}">${v}</button>`).join("")}</div></div>
@@ -1576,6 +1588,15 @@ function verPedido(x){
     if ($("#vCiente",f)) $("#vCiente",f).onclick = async () => { try { await salvarPedido({ id:x.id, urgencia_ciente_em:new Date().toISOString() }); fechar(); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } };
     if ($("#vMarcar",f)) $("#vMarcar",f).onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:x.paciente_nome, tipo: p ? sugereTipo(p) : "primeira" });
     $("#vFechar",f).onclick = fechar;
+    if ($("#vPronta",f)) $("#vPronta",f).onclick = () => { $("#vResp",f).value = regraPedido(p, x.tipo, x.mudou_quadro).resposta; };
+    if ($("#vEnviar",f)) $("#vEnviar",f).onclick = async () => {
+      const t = $("#vResp",f).value.trim(); if (!t) return toast("Escreva a resposta.");
+      const b = $("#vEnviar",f); b.disabled = true;
+      // depois de responder, sai de "Responder no WhatsApp" para a situação escolhida (ou "Em andamento")
+      const nova = sit==="responder" ? (x.tipo==="outro" ? "preparo" : regraPedido(p, x.tipo, x.mudou_quadro).situacao || "preparo") : sit;
+      try { await loja.responderWA(x.id, t, nova); toast("Enviado pelo WhatsApp."); cachePed = await loja.pedidos().catch(()=>cachePed); fechar(); desenhar(); }
+      catch(e){ b.disabled = false; toast("Não enviou: "+e.message, 7000); }
+    };
     $("#vApagar",f).onclick = async () => { if (!confirm("Apagar este pedido?")) return; try { await loja.apagarPedido(x.id); cachePed = cachePed.filter(y=>y.id!==x.id); fechar(); desenhar(); } catch(e){ toast("Não apagou: "+e.message, 6000); } };
     $("#vOk",f).onclick = async () => { try { await salvarPedido({ id:x.id, situacao:sit, decisao:$("#vDec",f).value.trim()||null }); fechar(); desenhar(); } catch(e){ toast("Não salvou: "+e.message, 6000); } };
   });
@@ -1583,13 +1604,14 @@ function verPedido(x){
 
 function desenharPedidos(){
   const h = hojeISO();
-  const item = (x) => `<button class="pac" data-ped="${x.id}"><span><b>${esc(x.paciente_nome)}</b> <span class="etq retorno">${esc(TIPOS_PED[x.tipo]||x.tipo)}</span>${x.urgencia&&!x.urgencia_ciente_em?` <span class="etq apagar">Urgência</span>`:""}
+  const item = (x) => `<button class="pac" data-ped="${x.id}"><span><b>${esc(x.paciente_nome)}</b> <span class="etq retorno">${esc(TIPOS_PED[x.tipo]||x.tipo)}</span>${x.origem==="whatsapp"?` <span class="etq st" style="--s:#e2f1e7;--b:#2f7d4f">WhatsApp</span>`:""}${x.urgencia&&!x.urgencia_ciente_em?` <span class="etq apagar">Urgência</span>`:""}
       <span class="sit mini">${[x.descricao?esc(x.descricao):"", x.decisao?`<b>Decisão:</b> ${esc(x.decisao)}`:""].filter(Boolean).join(" · ")}</span></span>
     <span class="mini ${x.prazo && x.prazo<h && !["entregue","recusado"].includes(x.situacao) ? "velho" : ""}">${x.prazo?`prazo ${dataBR(x.prazo)}`:new Date(x.criado_em).toLocaleDateString("pt-BR")}</span></button>`;
   const limite = somaDias(h,-30);
   const grupos = [
+    ["Responder no WhatsApp", x => x.situacao==="responder"],
     ["Para o Dr. Walmir decidir", x => x.situacao==="medico"],
-    ["Em preparo", x => x.situacao==="preparo"],
+    ["Em andamento", x => x.situacao==="preparo"],
     ["Pronto para entregar", x => x.situacao==="pronto"],
     ["Aguardando consulta", x => x.situacao==="consulta"],
     ["Concluídos (últimos 30 dias)", x => ["entregue","recusado"].includes(x.situacao) && String(x.atualizado_em||x.criado_em).slice(0,10) >= limite],
