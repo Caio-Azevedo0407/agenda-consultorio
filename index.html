@@ -319,11 +319,14 @@ const FUSO = "America/Sao_Paulo";
 // Duração e expediente vêm da tabela config (Ajustes); config.js é só o valor inicial.
 let DUR = 90, DUR_C = CFG.duracaoPadrao || 60, DUR_R = 30;   // 1ª vez, consulta, retorno (valores do dono, 18/12/2026)
 let EXPED = CFG.expediente || [["08:00","12:00"],["13:00","19:00"]];
+let VAL_P = 1000, VAL_C = 800;   // 1ª vez e demais consultas, em R$ (Dr. Walmir, 18/12/2026); retorno sem cobrança
 const durTipo = (t) => t==="retorno" ? DUR_R : t==="consulta" ? DUR_C : DUR;
 function aplicarConfig(c){
   if (!c) return;
   const n = (v) => { const x = Number(v); return x>=10 && x<=240 ? x : null; };
   DUR = n(c.duracao_primeira) || DUR; DUR_C = n(c.duracao_consulta) || n(c.duracao_padrao) || DUR_C; DUR_R = n(c.duracao_retorno) || DUR_R;
+  const v = (x) => { const y = Number(x); return y>=0 && y<=100000 ? y : null; };
+  VAL_P = v(c.valor_primeira) ?? VAL_P; VAL_C = v(c.valor_consulta) ?? VAL_C;
   if (c.expediente && /^\d\d:\d\d-\d\d:\d\d(,\d\d:\d\d-\d\d:\d\d)?$/.test(c.expediente)) EXPED = c.expediente.split(",").map(f=>f.split("-"));
 }
 const STATUS = { agendada:"Agendada", confirmada:"Confirmada", aguardando:"Aguardando (chegou)", atendimento:"Em atendimento",
@@ -450,7 +453,7 @@ async function lojaSupabase(){
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
-    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente"])).map(c=>[c.chave,c.valor])); },
+    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente","valor_primeira","valor_consulta"])).map(c=>[c.chave,c.valor])); },
     async salvarConfig(m){ ok(await sb.from("config").upsert(Object.entries(m).map(([chave,valor])=>({chave, valor:String(valor)})))); },
     ...tabela("espera", "salvarEspera", "apagarEspera"),
     ...tabela("notas", "salvarNota", "apagarNota"),
@@ -485,14 +488,26 @@ function resumoPaciente(p){
     antigo: !!p.ultima_consulta_antes || (p.data_ficha && p.data_ficha < hojeISO()) };
 }
 // Sugestão do tipo ao marcar: quem já consultou (na agenda, no prontuário ou ficha antiga) é retorno.
-function sugereTipo(p){
-  if (!p) return "primeira";
-  const r = resumoPaciente(p);
-  // Depois da 1ª consulta vem o retorno, sem cobrança (Dr. Walmir, 18/12/2026).
-  const ult = r.cs.filter(c => !["cancelada","faltou"].includes(c.status)).at(-1);
-  if (ult?.tipo === "primeira") return "retorno";
-  return (r.feitas.length || r.antigo) ? "consulta" : "primeira";
+// Regra do tipo e do valor (Dr. Walmir, 18/12/2026):
+// - mais de 6 meses desde a última consulta: conta como 1ª vez (tipo e valor);
+// - faltou sem aviso na última: a próxima é cobrada como 1ª vez;
+// - depois da 1ª consulta vem o retorno, sem cobrança (prazo combinado na consulta).
+// antesDe: só olha o histórico anterior à consulta (consulta já marcada); ignorar: a própria consulta.
+function regraTipo(p, antesDe=null, ignorar=null){
+  if (!p) return { tipo:"primeira", motivo:"Paciente sem cadastro: sugerido 1ª consulta." };
+  const cs = cacheHist.filter(c => c.paciente_id===p.id && c.id!==ignorar && c.status!=="cancelada" && (!antesDe || new Date(c.inicio) < antesDe));
+  const ult = cs.at(-1), feitas = cs.filter(feita);
+  const ultData = [feitas.length ? partes(new Date(feitas.at(-1).inicio)).iso : null, p.ultima_consulta_antes].filter(Boolean).sort().at(-1) || null;
+  const lim = new Date(antesDe || Date.now()); lim.setMonth(lim.getMonth()-6);
+  if (ultData && ultData < partes(lim).iso) return { tipo:"primeira", motivo:"Última consulta há mais de 6 meses: conta como 1ª vez." };
+  if (ult?.status==="faltou") return { tipo: ult.tipo==="primeira" ? "primeira" : "consulta", cobra1:true, motivo:"Faltou sem aviso na última: esta é cobrada como 1ª vez." };
+  if (ult?.tipo==="primeira") return { tipo:"retorno", motivo:"Sugerido: retorno da 1ª consulta (sem cobrança)." };
+  if (feitas.length || p.ultima_consulta_antes || (p.data_ficha && p.data_ficha < hojeISO())) return { tipo:"consulta", motivo:"Sugerido: já consultou antes." };
+  return { tipo:"primeira", motivo:"Sugerido: nenhuma consulta anterior registrada." };
 }
+function sugereTipo(p){ return regraTipo(p).tipo; }
+const valorPadrao = (tipo, regra) => tipo==="retorno" ? 0 : (tipo==="primeira" || regra?.cobra1) ? VAL_P : VAL_C;
+const reais = (v) => "R$ " + Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2, maximumFractionDigits:2});
 function tempo(dias){
   if (dias==null) return "";
   if (dias < 1) return "hoje";
@@ -908,6 +923,9 @@ function telaAjustes(){
     <div class="linha2" style="grid-template-columns:1fr 1fr 1fr"><div class="campo"><label>1ª vez (min)</label><input id="aP" type="number" min="15" max="240" step="15" value="${DUR}"></div>
       <div class="campo"><label>Consulta (min)</label><input id="aC" type="number" min="15" max="240" step="15" value="${DUR_C}"></div>
       <div class="campo"><label>Retorno (min)</label><input id="aR" type="number" min="15" max="240" step="15" value="${DUR_R}"></div></div>
+    <div class="linha2"><div class="campo"><label>Valor da 1ª vez (R$)</label><input id="aVP" type="number" min="0" step="10" value="${VAL_P}"></div>
+      <div class="campo"><label>Valor das demais (R$)</label><input id="aVC" type="number" min="0" step="10" value="${VAL_C}"></div></div>
+    <p class="mini">Retorno não é cobrado. Falta sem aviso ou mais de 6 meses sem consulta: a próxima é cobrada como 1ª vez.</p>
     <h3>Expediente (todos os dias; folgas e feriados pelo Bloquear)</h3>
     <div class="linha2"><div class="campo"><label>Manhã: das</label><input id="a1" type="time" step="900" value="${ex(0)[0]}"></div><div class="campo"><label>às</label><input id="a2" type="time" step="900" value="${ex(0)[1]}"></div></div>
     <div class="linha2"><div class="campo"><label>Tarde: das (vazio = sem tarde)</label><input id="a3" type="time" step="900" value="${ex(1)[0]}"></div><div class="campo"><label>às</label><input id="a4" type="time" step="900" value="${ex(1)[1]}"></div></div>
@@ -921,7 +939,7 @@ function telaAjustes(){
       if (!v[0][0] || !v[0][1] || minutos(v[0][1])<=minutos(v[0][0])) return toast("Confira o horário da manhã.");
       const per = [v[0]];
       if (v[1][0] || v[1][1]){ if (!v[1][0] || !v[1][1] || minutos(v[1][1])<=minutos(v[1][0]) || minutos(v[1][0])<minutos(v[0][1])) return toast("Confira o horário da tarde: começa depois do fim da manhã."); per.push(v[1]); }
-      const m = { duracao_primeira:p, duracao_consulta:cc, duracao_retorno:r, duracao_padrao:cc, expediente: per.map(x=>x.join("-")).join(",") };
+      const m = { duracao_primeira:p, duracao_consulta:cc, duracao_retorno:r, duracao_padrao:cc, expediente: per.map(x=>x.join("-")).join(","), valor_primeira: Number($("#aVP",f).value)||0, valor_consulta: Number($("#aVC",f).value)||0 };
       try { await loja.salvarConfig(m); } catch(e){ return toast("Não consegui salvar: "+e.message, 5000); }
       aplicarConfig(Object.fromEntries(Object.entries(m).map(([k,x])=>[k,String(x)]))); fechar(); toast("Ajustes salvos."); desenhar();
     };
@@ -1036,6 +1054,7 @@ async function formConsulta(c){
     <div class="sits">${Object.entries(STATUS).map(([k,v])=>`<button type="button" class="s-${k} ${k===st?"sel":""}" data-st="${k}">${v}</button>`).join("")}</div>
     <div class="mini" id="fSemCobr" style="display:none;margin:0 0 8px">Retorno: sem cobrança.</div>
     <div class="pgto"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="fPago" ${c.pago?"checked":""}> Consulta paga</label>
+      <label style="display:flex;gap:6px;align-items:center">Valor R$ <input id="fValor" type="number" min="0" step="10" style="width:100px" value="${c.valor ?? ""}"></label>
       <select id="fForma" class="bt peq"><option value="">forma de pagamento</option>${Object.entries(FORMAS).map(([k,v])=>`<option value="${k}" ${k===c.forma_pagamento?"selected":""}>${v}</option>`).join("")}</select></div>
     <div class="campo"><label>Observação</label><input id="fObs" value="${esc(c.observacao||"")}"></div>
     ${c.resposta?`<p class="mini">Resposta do paciente: “${esc(c.resposta)}”</p>`:""}
@@ -1047,15 +1066,19 @@ async function formConsulta(c){
     // duração acompanha o tipo enquanto a secretária não mudar à mão
     let durMexida = !novo;
     $("#fDur",f).oninput = () => { durMexida = true; };
+    // valor acompanha o tipo e a regra (falta sem aviso, 6 meses) enquanto a secretária não mudar à mão
+    let valorMexido = c.valor != null;
+    $("#fValor",f).oninput = () => { valorMexido = true; };
+    const regraAtual = () => regraTipo(cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value)), novo ? null : new Date(c.inicio), c.id||null);
     const ajustaDur = () => { if (!durMexida) $("#fDur",f).value = durTipo($("#fTipo",f).value);
-      const ret = $("#fTipo",f).value==="retorno"; $("#fSemCobr",f).style.display = ret?"":"none"; f.querySelector(".pgto").style.display = ret?"none":""; };
+      const ret = $("#fTipo",f).value==="retorno"; $("#fSemCobr",f).style.display = ret?"":"none"; f.querySelector(".pgto").style.display = ret?"none":"";
+      if (!valorMexido) $("#fValor",f).value = valorPadrao($("#fTipo",f).value, regraAtual()); };
     // tipo sugerido pelo histórico enquanto a secretária não escolher à mão
     let tipoMexido = !novo || !!c.tipo;
     $("#fTipo",f).onchange = () => { tipoMexido = true; $("#fTipoDica",f).textContent=""; ajustaDur(); };
     const sugere = () => { if (tipoMexido) return; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value));
-      const t = sugereTipo(ex); $("#fTipo",f).value = t; ajustaDur();
-      $("#fTipoDica",f).textContent = ex ? (t==="retorno" ? "Sugerido: retorno da 1ª consulta (sem cobrança)." : t!=="primeira" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
-    $("#fNome",f).oninput = () => { vinc(); sugere(); }; vinc(); sugere(); ajustaDur();
+      const r = regraTipo(ex); $("#fTipo",f).value = r.tipo; ajustaDur(); $("#fTipoDica",f).textContent = r.motivo; };
+    $("#fNome",f).oninput = () => { vinc(); sugere(); ajustaDur(); }; vinc(); sugere(); ajustaDur();
     f.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st = b.dataset.st; f.querySelectorAll("[data-st]").forEach(x=>x.classList.toggle("sel", x===b)); });
     $("#fForma",f).onchange = () => { if ($("#fForma",f).value) $("#fPago",f).checked = true; };
     $("#fFechar",f).onclick = fechar;
@@ -1082,6 +1105,7 @@ async function formConsulta(c){
       try {
         await loja.salvarConsulta({ ...(novo?{}:{id:c.id}), paciente_nome:nome, paciente_id: ex?.id || null,
           inicio: ini.toISOString(), duracao_min:dur, status, tipo: $("#fTipo",f).value || null,
+          valor: $("#fTipo",f).value==="retorno" ? 0 : ($("#fValor",f).value==="" ? null : Number($("#fValor",f).value)),
           pago: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked, forma_pagamento: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked ? ($("#fForma",f).value || null) : null,
           observacao:$("#fObs",f).value || null, origem: c.origem || "manual",
           ...(mudouData ? zeraAvisos : {}) });
