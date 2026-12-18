@@ -200,12 +200,19 @@ button.cons[data-id]::after{content:"";position:absolute;right:2px;top:50%;width
     <input class="busca" id="buscaPac" placeholder="Procurar paciente pelo nome ou telefone">
     <div class="filtros"><select id="filtroPac">
       <option value="todos">Todos os pacientes</option>
-      <option value="ano">Sem consulta há mais de 1 ano (e nada marcado)</option>
+      <option value="desde">Sem consulta desde uma data…</option>
       <option value="semprox">Sem próxima consulta marcada</option>
       <option value="comprox">Com consulta marcada</option>
       <option value="soprimeira">Vieram só na 1ª consulta (não retornaram)</option>
       <option value="nunca">Cadastrados que nunca consultaram</option>
     </select><span class="mini" id="contPac"></span></div>
+    <div class="cartao oculto" id="boxDesde" style="margin-bottom:10px">
+      <div class="filtros" style="margin-bottom:6px"><b>Última consulta antes de</b><input type="date" id="dataDesde" class="bt" style="flex:1;min-width:170px"></div>
+      <div class="filtros" style="margin-bottom:6px">
+        <button class="bt peq" data-atras="3">3 meses</button><button class="bt peq" data-atras="6">6 meses</button>
+        <button class="bt peq" data-atras="12">1 ano</button><button class="bt peq" data-atras="24">2 anos</button><button class="bt peq" data-atras="36">3 anos</button></div>
+      <label class="mini" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="semMarcada" checked style="width:auto"> Só quem não tem consulta marcada</label>
+    </div>
     <div class="lista" id="listaPac"></div>
   </section>
 
@@ -538,14 +545,15 @@ function desenharPacientes(){
     .map(p => ({p, r: resumoPaciente(p)}));
   const FILTROS = {
     todos: () => true,
-    ano: ({r}) => r.ultima && r.dias > 365 && !r.prox,
+    desde: ({r}) => r.ultima && r.ultima < ($("#dataDesde").value || "0") && (!$("#semMarcada").checked || !r.prox),
     semprox: ({r}) => !r.prox,
     comprox: ({r}) => !!r.prox,
     soprimeira: ({p,r}) => r.feitas.length===1 && !p.ultima_consulta_antes && !r.prox,
     nunca: ({r}) => !r.ultima && !r.prox,
   };
   lista = lista.filter(FILTROS[filtro] || FILTROS.todos);
-  if (filtro==="ano") lista.sort((x,y) => x.r.ultima.localeCompare(y.r.ultima));   // mais tempo sem vir primeiro
+  $("#boxDesde").classList.toggle("oculto", filtro!=="desde");
+  if (filtro==="desde") lista.sort((x,y) => x.r.ultima.localeCompare(y.r.ultima));   // mais tempo sem vir primeiro
   if (filtro==="comprox") lista.sort((x,y) => x.r.prox.inicio.localeCompare(y.r.prox.inicio));
   $("#contPac").textContent = `${lista.length} paciente${lista.length===1?"":"s"}`;
   $("#listaPac").innerHTML = lista.map(({p,r}) => {
@@ -899,6 +907,14 @@ $("#modo").onclick = () => { modoSemana=!modoSemana; $("#modo").textContent = mo
 $("#btBloq").onclick = () => telaBloqueios();
 $("#buscaPac").oninput = desenharPacientes;
 $("#filtroPac").onchange = desenharPacientes;
+// "Sem consulta desde": data escolhida no calendário ou atalhos (meses para trás a partir de hoje)
+const mesesAtras = (n) => { const [a,m,d] = hojeISO().split("-").map(Number); const t = new Date(Date.UTC(a, m-1-n, 1));
+  const ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth()+1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,"0")}-${String(Math.min(d,ult)).padStart(2,"0")}`; };
+$("#dataDesde").value = mesesAtras(12);
+$("#dataDesde").onchange = desenharPacientes;
+$("#semMarcada").onchange = desenharPacientes;
+document.querySelectorAll("[data-atras]").forEach(b => b.onclick = () => { $("#dataDesde").value = mesesAtras(Number(b.dataset.atras)); desenharPacientes(); });
 $("#novoPac").onclick = () => formPaciente({});
 $("#novaCons").onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0] });
 $("#backup").onclick = async () => {
