@@ -488,6 +488,9 @@ function resumoPaciente(p){
 function sugereTipo(p){
   if (!p) return "primeira";
   const r = resumoPaciente(p);
+  // Depois da 1ª consulta vem o retorno, sem cobrança (Dr. Walmir, 18/12/2026).
+  const ult = r.cs.filter(c => !["cancelada","faltou"].includes(c.status)).at(-1);
+  if (ult?.tipo === "primeira") return "retorno";
   return (r.feitas.length || r.antigo) ? "consulta" : "primeira";
 }
 function tempo(dias){
@@ -626,14 +629,14 @@ function desenharLateral(d){
   const at = d.filter(c=>c.status!=="cancelada");
   const n = (s) => at.filter(c=>c.status===s).length;
   const pend = at.filter(c => !c.paciente_id || (!c.pacientes?.telefone && !c.pacientes?.sem_whatsapp) || c.status==="remarcar"
-    || (c.status==="realizada" && !c.pago) || (() => { const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); })()).length;
+    || (c.status==="realizada" && !c.pago && c.tipo!=="retorno") || (() => { const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); })()).length;
   const partesTxt = [[n("confirmada"),"confirmada","confirmadas"],[n("agendada"),"a confirmar","a confirmar"],[n("aguardando"),"aguardando","aguardando"],
     [n("atendimento"),"em atendimento","em atendimento"],[n("realizada"),"concluída","concluídas"],[n("faltou"),"faltou","faltaram"]]
     .filter(x=>x[0]).map(([q,s,pl])=>`<b>${q}</b> ${q===1?s:pl}`);
   $("#resumoDia").innerHTML = `${dia===hojeISO()?"Hoje":br(dia)}: <b>${at.length}</b> consulta${at.length===1?"":"s"}${partesTxt.length?" · "+partesTxt.join(" · "):""}<br>`
     + `Pendências do dia: <b class="${pend?"velho":""}">${pend}</b>`;
   $("#listaDia").innerHTML = d.map(c => `<button class="pd s-x s-${sc(c.status)} ${sc(c.status)}" data-id="${c.id}"><span class="h">${partes(new Date(c.inicio)).hora}</span>
-      <span><span class="n">${esc(nomeC(c))}</span>${etqTipo(c.tipo)}<span class="etq st s-${sc(c.status)}">${STATUS[c.status]||esc(c.status)}</span>${c.pago?`<span class="etq pago">Pago</span>`:c.status==="realizada"?`<span class="etq apagar">Não pago</span>`:""}</span></button>`).join("")
+      <span><span class="n">${esc(nomeC(c))}</span>${etqTipo(c.tipo)}<span class="etq st s-${sc(c.status)}">${STATUS[c.status]||esc(c.status)}</span>${c.tipo==="retorno"?`<span class="etq">Sem cobrança</span>`:c.pago?`<span class="etq pago">Pago</span>`:c.status==="realizada"?`<span class="etq apagar">Não pago</span>`:""}</span></button>`).join("")
     || `<div class="vazio">Ninguém marcado.</div>`;
 }
 
@@ -1031,6 +1034,7 @@ async function formConsulta(c){
       <div class="campo"><label>Duração (min)</label><input id="fDur" type="number" min="15" step="15" value="${c.duracao_min||durTipo(c.tipo)}"></div></div>
     <div class="campo" style="margin-bottom:4px"><label>Situação</label></div>
     <div class="sits">${Object.entries(STATUS).map(([k,v])=>`<button type="button" class="s-${k} ${k===st?"sel":""}" data-st="${k}">${v}</button>`).join("")}</div>
+    <div class="mini" id="fSemCobr" style="display:none;margin:0 0 8px">Retorno: sem cobrança.</div>
     <div class="pgto"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="fPago" ${c.pago?"checked":""}> Consulta paga</label>
       <select id="fForma" class="bt peq"><option value="">forma de pagamento</option>${Object.entries(FORMAS).map(([k,v])=>`<option value="${k}" ${k===c.forma_pagamento?"selected":""}>${v}</option>`).join("")}</select></div>
     <div class="campo"><label>Observação</label><input id="fObs" value="${esc(c.observacao||"")}"></div>
@@ -1043,13 +1047,14 @@ async function formConsulta(c){
     // duração acompanha o tipo enquanto a secretária não mudar à mão
     let durMexida = !novo;
     $("#fDur",f).oninput = () => { durMexida = true; };
-    const ajustaDur = () => { if (!durMexida) $("#fDur",f).value = durTipo($("#fTipo",f).value); };
+    const ajustaDur = () => { if (!durMexida) $("#fDur",f).value = durTipo($("#fTipo",f).value);
+      const ret = $("#fTipo",f).value==="retorno"; $("#fSemCobr",f).style.display = ret?"":"none"; f.querySelector(".pgto").style.display = ret?"none":""; };
     // tipo sugerido pelo histórico enquanto a secretária não escolher à mão
     let tipoMexido = !novo || !!c.tipo;
     $("#fTipo",f).onchange = () => { tipoMexido = true; $("#fTipoDica",f).textContent=""; ajustaDur(); };
     const sugere = () => { if (tipoMexido) return; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value));
       const t = sugereTipo(ex); $("#fTipo",f).value = t; ajustaDur();
-      $("#fTipoDica",f).textContent = ex ? (t!=="primeira" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
+      $("#fTipoDica",f).textContent = ex ? (t==="retorno" ? "Sugerido: retorno da 1ª consulta (sem cobrança)." : t!=="primeira" ? "Sugerido: já consultou antes." : "Sugerido: nenhuma consulta anterior registrada.") : "Paciente sem cadastro: sugerido 1ª consulta."; };
     $("#fNome",f).oninput = () => { vinc(); sugere(); }; vinc(); sugere(); ajustaDur();
     f.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st = b.dataset.st; f.querySelectorAll("[data-st]").forEach(x=>x.classList.toggle("sel", x===b)); });
     $("#fForma",f).onchange = () => { if ($("#fForma",f).value) $("#fPago",f).checked = true; };
@@ -1077,7 +1082,7 @@ async function formConsulta(c){
       try {
         await loja.salvarConsulta({ ...(novo?{}:{id:c.id}), paciente_nome:nome, paciente_id: ex?.id || null,
           inicio: ini.toISOString(), duracao_min:dur, status, tipo: $("#fTipo",f).value || null,
-          pago: $("#fPago",f).checked, forma_pagamento: $("#fPago",f).checked ? ($("#fForma",f).value || null) : null,
+          pago: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked, forma_pagamento: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked ? ($("#fForma",f).value || null) : null,
           observacao:$("#fObs",f).value || null, origem: c.origem || "manual",
           ...(mudouData ? zeraAvisos : {}) });
         // sai da lista de espera só se marcou a mesma pessoa
