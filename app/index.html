@@ -78,7 +78,7 @@ aside.lateral h2{font-size:17px;margin:0;padding:12px 14px 4px;font-weight:650}
 .pd .h{font-weight:700;color:var(--cor-esc);min-width:44px}
 .pd .n{font-weight:600;display:block}
 .pd.cancelada .n{text-decoration:line-through;color:var(--suave)}
-.etq{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.2px;border-radius:3px;padding:1px 6px;margin:2px 4px 0 0;text-transform:uppercase}
+.etq{display:inline-block;font-size:12px;font-weight:600;border-radius:3px;padding:1px 6px;margin:2px 4px 0 0}
 .etq.primeira{background:#2f7d4f;color:#fff} .etq.retorno{background:#e4f0ef;color:var(--cor-esc)}
 .etq.pago{background:#e2f1e7;color:var(--ok)} .etq.apagar{background:#f8e3e0;color:var(--erro)}
 .etq.st{background:var(--s);color:#1f2933;border:1px solid var(--b)}
@@ -211,7 +211,7 @@ dl.tri{margin:0 0 10px} dl.tri dt{font-size:13px;color:var(--suave);font-weight:
 .hist li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--linha2);font-size:14px;flex-wrap:wrap}
 
 /* voz e botão de nova consulta (celular) */
-.mic{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:68px;height:68px;border-radius:50%;border:0;background:var(--cor);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+.mic{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:68px;height:68px;border-radius:50%;border:0;background:var(--cor);color:#fff;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
 .mic svg{width:30px;height:30px}
 .mic.ouvindo{background:var(--erro)}
 .dica-mic{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));font-size:13px;background:#fff;border:1px solid var(--linha);border-radius:3px;padding:3px 11px;pointer-events:none;z-index:8;max-width:90vw;text-align:center}
@@ -257,7 +257,7 @@ dl.tri{margin:0 0 10px} dl.tri dt{font-size:13px;color:var(--suave);font-weight:
       <div class="ferr">
         <div class="busca-box">
           <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input id="buscaAg" placeholder="Busque um paciente" autocomplete="off">
+          <input id="buscaAg" placeholder="Buscar paciente" autocomplete="off">
           <div id="resBusca" class="oculto"></div>
         </div>
         <div class="acoesAg">
@@ -283,19 +283,19 @@ dl.tri{margin:0 0 10px} dl.tri dt{font-size:13px;color:var(--suave);font-weight:
 
   <section id="aba-pacientes" class="oculto">
     <div class="acoes">
-      <label class="bt pri" for="fotoCapa"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Cadastrar pela foto da capa</label>
+      <label class="bt pri" for="fotoCapa" onclick="consultaParaVincular=null"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Cadastrar por foto</label>
       <input id="fotoCapa" type="file" accept="image/*" capture="environment" class="oculto">
-      <button class="bt" id="novoPac">+ Paciente sem foto</button>
-      <button class="bt" id="backup">Baixar cópia (backup)</button>
+      <button class="bt" id="novoPac">Novo paciente</button>
+      <button class="bt" id="backup">Exportar dados</button>
     </div>
-    <input class="busca" id="buscaPac" placeholder="Procurar paciente pelo nome ou telefone">
+    <input class="busca" id="buscaPac" placeholder="Nome ou telefone">
     <div class="filtros"><select id="filtroPac">
       <option value="todos">Todos os pacientes</option>
-      <option value="desde">Sem consulta desde uma data…</option>
+      <option value="desde">Última consulta antes de</option>
       <option value="semprox">Sem próxima consulta marcada</option>
       <option value="comprox">Com consulta marcada</option>
-      <option value="soprimeira">Vieram só na 1ª consulta (não retornaram)</option>
-      <option value="nunca">Cadastrados que nunca consultaram</option>
+      <option value="soprimeira">Sem retorno após a 1ª vez</option>
+      <option value="nunca">Nunca consultaram</option>
     </select><span class="mini" id="contPac"></span></div>
     <div class="cartao oculto" id="boxDesde" style="margin-bottom:10px">
       <div class="filtros" style="margin-bottom:6px"><b>Última consulta antes de</b><input type="date" id="dataDesde" class="data" style="flex:1;min-width:170px"></div>
@@ -309,11 +309,9 @@ dl.tri{margin:0 0 10px} dl.tri dt{font-size:13px;color:var(--suave);font-weight:
 
   <section id="aba-pedidos" class="oculto">
     <div class="acoes"><button class="bt pri" id="btPedido"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Novo pedido</button></div>
-    <p class="mini" style="margin-top:0">Receita, relatório, atestado ou documento que o paciente pediu. A secretária registra; o Dr. Walmir decide e anota aqui.</p>
     <div id="listaPed"></div>
   </section>
   <section id="aba-pendencias" class="oculto">
-    <p class="mini" style="margin-top:0">Consultas dos próximos 90 dias que precisam de você: paciente sem cadastro ou sem telefone (a mensagem não sai), mensagem que falhou, paciente que pediu para remarcar, ou consulta que caiu num horário bloqueado.</p>
     <div class="lista" id="listaPend"></div>
   </section>
 </main>
@@ -347,8 +345,8 @@ function aplicarConfig(c){
   VAL_P = v(c.valor_primeira) ?? VAL_P; VAL_C = v(c.valor_consulta) ?? VAL_C;
   if (c.expediente && /^\d\d:\d\d-\d\d:\d\d(,\d\d:\d\d-\d\d:\d\d)?$/.test(c.expediente)) EXPED = c.expediente.split(",").map(f=>f.split("-"));
 }
-const STATUS = { agendada:"Agendada", confirmada:"Confirmada", aguardando:"Aguardando (chegou)", atendimento:"Em atendimento",
-  realizada:"Concluída", remarcar:"Pediu p/ remarcar", faltou:"Faltou", cancelada:"Cancelada" };
+const STATUS = { agendada:"Agendada", confirmada:"Confirmada", aguardando:"Aguardando", atendimento:"Em atendimento",
+  realizada:"Concluída", remarcar:"Remarcar", faltou:"Faltou", cancelada:"Cancelada" };
 const sc = (s) => STATUS[s] ? s : "agendada";   // classe CSS segura
 const FORMAS = { dinheiro:"Dinheiro", pix:"Pix", cartao:"Cartão", outro:"Outro" };
 
@@ -462,7 +460,7 @@ async function lojaSupabase(){
   const todas = async (fazer) => { const out=[]; for (let de=0;;de+=1000){ const d=ok(await fazer().range(de,de+999)); out.push(...d); if (d.length<1000) return out; } };
   return {
     sb,
-    async consultas(de, ate){ return ok(await sb.from("consultas").select("*, pacientes(id,nome,telefone,contato_nome,sem_whatsapp)")
+    async consultas(de, ate){ return ok(await sb.from("consultas").select("*, pacientes(id,nome,telefone,telefone2,contato_nome,sem_whatsapp)")
       .gte("inicio", dataHora(de,"00:00").toISOString()).lte("inicio", dataHora(ate,"23:59").toISOString()).order("inicio")); },
     async salvarConsulta(c){ const x={...c}; delete x.pacientes; x.atualizado_em=new Date().toISOString();
       // edição parcial = update (upsert exigiria todas as colunas obrigatórias)
@@ -478,7 +476,10 @@ async function lojaSupabase(){
     async excluirPaciente(id, paraId){
       if (paraId) for (const t of ["consultas","espera","pedidos"]) ok(await sb.from(t).update({ paciente_id:paraId }).eq("paciente_id", id));
       ok(await sb.from("pacientes").delete().eq("id", id)); },
-    async falhas(){ return ok(await sb.from("mensagens").select("consulta_id, erro, criado_em").eq("situacao","falhou")); },
+    async falhas(){ const desde = new Date(Date.now()-30*864e5).toISOString();
+      const ms = ok(await sb.from("mensagens").select("consulta_id, situacao, erro, criado_em").not("consulta_id","is",null).gte("criado_em",desde).order("criado_em"));
+      const ult = new Map(); for (const m of ms) ult.set(m.consulta_id, m);
+      return [...ult.values()].filter(m => m.situacao==="falhou"); },
     async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
     async estado(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["ultima_rodada","ultimo_backup","envio_ativo","wa_conexao"])).map(c=>[c.chave,c.valor])); },
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
@@ -541,8 +542,8 @@ function regraTipo(p, antesDe=null, ignorar=null){
   const ultData = [feitas.length ? partes(new Date(feitas.at(-1).inicio)).iso : null, p.ultima_consulta_antes].filter(Boolean).sort().at(-1) || null;
   const lim = new Date(antesDe || Date.now()); lim.setMonth(lim.getMonth()-6);
   if (ultData && ultData < partes(lim).iso) return { tipo:"primeira", motivo:"Última consulta há mais de 6 meses: conta como 1ª vez." };
-  if (ult?.status==="faltou") return { tipo: ult.tipo==="primeira" ? "primeira" : "consulta", cobra1:true, motivo:"Faltou sem aviso na última: esta é cobrada como 1ª vez." };
-  if (ult?.tipo==="primeira") return { tipo:"retorno", motivo:"Sugerido: retorno da 1ª consulta (sem cobrança)." };
+  if (ult?.status==="faltou") return { tipo: ult.tipo==="primeira" ? "primeira" : "consulta", cobra1:true, motivo:"Faltou na última: valor de 1ª vez." };
+  if (ult?.tipo==="primeira") return { tipo:"retorno", motivo:"Retorno da 1ª consulta (sem cobrança)." };
   if (feitas.length || p.ultima_consulta_antes || (p.data_ficha && p.data_ficha < hojeISO())) return { tipo:"consulta", motivo:"Sugerido: já consultou antes." };
   return { tipo:"primeira", motivo:"Sugerido: nenhuma consulta anterior registrada." };
 }
@@ -583,15 +584,15 @@ function descBloqueio(b){
   return `${quando}, ${faixa}${b.motivo?` — ${esc(b.motivo)}`:""}`;
 }
 async function telaBloqueios(){
-  const lista = () => cacheBloq.length ? cacheBloq.map(b=>`<div class="itbloq"><span>${descBloqueio(b)}</span><button class="bt perigo peq" data-tira="${b.id}">Tirar</button></div>`).join("")
-    : `<p class="mini">Nenhum bloqueio. Todos os dias estão abertos das ${EXPED.map(([a,b])=>`${horaBonita(a)} às ${horaBonita(b)}`).join(" e ")}.</p>`;
+  const lista = () => cacheBloq.length ? cacheBloq.map(b=>`<div class="itbloq"><span>${descBloqueio(b)}</span><button class="bt perigo peq" data-tira="${b.id}">Remover</button></div>`).join("")
+    : `<p class="mini">Nenhum bloqueio.</p>`;
   abrirModal(`<h2>Bloquear agenda</h2>
-    <div class="campo"><label>Tipo</label><select id="bTipo"><option value="pontual">Um dia ou um período (feriado, viagem, congresso)</option><option value="semanal">Toda semana (ex.: toda terça à tarde)</option></select></div>
+    <div class="campo"><label>Tipo</label><select id="bTipo"><option value="pontual">Data ou período</option><option value="semanal">Semanal</option></select></div>
     <div id="bPont" class="linha2"><div class="campo"><label>De</label><input id="bIni" type="date" value="${dia}"></div><div class="campo"><label>Até (opcional)</label><input id="bFim" type="date"></div></div>
     <div id="bSem" class="campo oculto"><label>Dia da semana</label><select id="bDia">${DIAS_SEM.map((d,i)=>`<option value="${i}" ${i===diaSemana(dia)?"selected":""}>${d}</option>`).join("")}</select></div>
     <div class="campo"><label>Horário</label><select id="bFaixa"><option value="dia">Dia todo</option><option value="manha">Manhã (${EXPED[0][0]}–${EXPED[0][1]})</option>${EXPED[1]?`<option value="tarde">Tarde (${EXPED[1][0]}–${EXPED[1][1]})</option>`:""}<option value="outro">Outro horário</option></select></div>
     <div id="bHoras" class="linha2 oculto"><div class="campo"><label>Das</label><input id="bHi" type="time" step="900" value="13:00"></div><div class="campo"><label>Às</label><input id="bHf" type="time" step="900" value="15:00"></div></div>
-    <div class="campo"><label>Motivo (opcional)</label><input id="bMot" placeholder="Ex.: feriado municipal, congresso, folga"></div>
+    <div class="campo"><label>Motivo</label><input id="bMot"></div>
     <div class="botoes"><button class="bt" id="bFechar">Fechar</button><button class="bt pri" id="bOk">Bloquear</button></div>
     <h2 style="margin-top:18px">Bloqueios ativos</h2><div id="bLista">${lista()}</div>`,
   (f, fechar) => {
@@ -600,7 +601,7 @@ async function telaBloqueios(){
     faixa.onchange = () => $("#bHoras",f).classList.toggle("oculto", faixa.value!=="outro");
     $("#bFechar",f).onclick = fechar;
     const ligarTirar = () => $("#bLista",f).querySelectorAll("[data-tira]").forEach(b => b.onclick = async () => {
-      if (!confirm("Tirar este bloqueio? O horário volta a ficar livre.")) return;
+      if (!confirm("Remover bloqueio?")) return;
       try { await loja.apagarBloqueio(b.dataset.tira); } catch(e){ return toast("Não consegui tirar: "+e.message, 5000); } cacheBloq = await loja.bloqueios(); $("#bLista",f).innerHTML = lista(); ligarTirar(); desenhar(); toast("Bloqueio retirado."); });
     ligarTirar();
     $("#bOk",f).onclick = async () => {
@@ -616,9 +617,9 @@ async function telaBloqueios(){
       bt.disabled=false; $("#bMot",f).value=""; cacheBloq = await loja.bloqueios();
       // avisa se já há consulta marcada dentro do bloqueio
       const h=hojeISO(); const cs=(await loja.consultas(h, somaDias(h,PEND_DIAS))).filter(c=>["agendada","confirmada","remarcar"].includes(c.status) && new Date(c.inicio)>new Date()
-        && (()=>{ const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); })());
+        && (()=>{ const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR_C); })());
       $("#bLista",f).innerHTML = lista(); ligarTirar(); desenhar();
-      toast(cs.length ? `Bloqueado. Atenção: ${cs.length} consulta(s) já marcada(s) nesse horário — veja em Pendências.` : "Agenda bloqueada.", cs.length?6500:3200);
+      toast(cs.length ? `Bloqueado. ${cs.length} ${cs.length===1?"consulta afetada":"consultas afetadas"} (ver Pendências).` : "Agenda bloqueada.", cs.length?6500:3200);
     };
   });
 }
@@ -639,7 +640,10 @@ function trocarAba(a){
   desenhar();
 }
 
-async function desenhar(){
+let avisouRede = 0;
+async function desenhar(){ try { await desenharTudo(); }
+  catch(e){ if (Date.now()-avisouRede > 60000){ avisouRede = Date.now(); toast("Sem conexão com o servidor. A tela pode estar desatualizada.", 6000); } console.error(e); } }
+async function desenharTudo(){
   cachePac = await loja.pacientes();
   cacheBloq = await loja.bloqueios().catch(()=>[]);
   cacheHist = await loja.historico().catch(()=>cacheHist);
@@ -674,7 +678,7 @@ function slotsDoDia(){ const s=[]; for (const [a,b] of EXPED) for (let m=minutos
 const LEG = ["agendada","confirmada","aguardando","atendimento","realizada","remarcar","faltou","cancelada"];
 function desenharLegenda(){
   $("#legenda").innerHTML = LEG.map(s=>`<span class="s-${s}"><i></i>${STATUS[s]}</span>`).join("")
-    + `<span><span class="etq primeira" style="margin:0">1ª vez</span> primeira consulta</span><span>Canceladas ficam só na lista do dia</span>`;
+    + `<span><span class="etq primeira" style="margin:0">1ª vez</span> primeira consulta</span>`;
 }
 
 function contadores(){
@@ -687,22 +691,24 @@ function contadores(){
 function desenharLateral(d){
   const at = d.filter(c=>c.status!=="cancelada");
   const n = (s) => at.filter(c=>c.status===s).length;
-  const pend = at.filter(c => !c.paciente_id || (!c.pacientes?.telefone && !c.pacientes?.sem_whatsapp) || c.status==="remarcar"
-    || (c.status==="realizada" && !c.pago && c.tipo!=="retorno") || (() => { const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); })()).length;
+  const futura = c => ["agendada","remarcar","confirmada"].includes(c.status) && new Date(c.inicio) > new Date();
+  const pend = at.filter(c => futura(c) && (!c.paciente_id || (!c.pacientes?.telefone && !c.pacientes?.sem_whatsapp) || c.status==="remarcar"
+    || (() => { const p=partes(new Date(c.inicio)); return bloqueioEm(p.iso,p.hora,c.duracao_min||DUR_C); })())).length;
+  const naoPagas = at.filter(c => c.status==="realizada" && !c.pago && c.tipo!=="retorno").length;
   const partesTxt = [[n("confirmada"),"confirmada","confirmadas"],[n("agendada"),"a confirmar","a confirmar"],[n("aguardando"),"aguardando","aguardando"],
     [n("atendimento"),"em atendimento","em atendimento"],[n("realizada"),"concluída","concluídas"],[n("faltou"),"faltou","faltaram"]]
     .filter(x=>x[0]).map(([q,s,pl])=>`<b>${q}</b> ${q===1?s:pl}`);
   $("#resumoDia").innerHTML = `${dia===hojeISO()?"Hoje":br(dia)}: <b>${at.length}</b> consulta${at.length===1?"":"s"}${partesTxt.length?" · "+partesTxt.join(" · "):""}<br>`
-    + `Pendências do dia: <b class="${pend?"velho":""}">${pend}</b>`;
+    + `Pendências: <b class="${pend?"velho":""}">${pend}</b>${naoPagas?` · Não pagas: <b>${naoPagas}</b>`:""}`;
   $("#listaDia").innerHTML = d.map(c => `<button class="pd s-x s-${sc(c.status)} ${sc(c.status)}" data-id="${c.id}"><span class="h">${partes(new Date(c.inicio)).hora}</span>
       <span><span class="n">${esc(nomeC(c))}</span>${etqTipo(c.tipo)}<span class="etq st s-${sc(c.status)}">${STATUS[c.status]||esc(c.status)}</span>${c.tipo==="retorno"?`<span class="etq">Sem cobrança</span>`:c.pago?`<span class="etq pago">Pago</span>`:c.status==="realizada"?`<span class="etq apagar">Não pago</span>`:""}</span></button>`).join("")
-    || `<div class="vazio">Ninguém marcado.</div>`;
+    || `<div class="vazio">Nenhum agendamento.</div>`;
 }
 
 function faixaGrade(cs){
   let ini = Math.min(...EXPED.map(e=>minutos(e[0]))), fim = Math.max(...EXPED.map(e=>minutos(e[1])));
   for (const c of cs){ if (c.status==="cancelada") continue; const m=inicioMin(c);
-    ini = Math.min(ini, Math.floor(m/PASSO)*PASSO); fim = Math.max(fim, Math.ceil((m+(c.duracao_min||DUR))/PASSO)*PASSO); }
+    ini = Math.min(ini, Math.floor(m/PASSO)*PASSO); fim = Math.max(fim, Math.ceil((m+(c.duracao_min||DUR_C))/PASSO)*PASSO); }
   return [ini, Math.min(fim, 24*60)];
 }
 // consultas que se sobrepõem ficam lado a lado
@@ -710,7 +716,7 @@ function raias(cs){
   const ord = cs.slice().sort((a,b)=>inicioMin(a)-inicioMin(b)); const out = new Map();
   let grupo = [], fimR = [], fimG = -1;
   const fecha = () => { const n = Math.max(...grupo.map(g=>out.get(g.id).r))+1; grupo.forEach(g=>out.get(g.id).n=n); grupo=[]; fimR=[]; fimG=-1; };
-  for (const c of ord){ const a=inicioMin(c), b=a+(c.duracao_min||DUR);
+  for (const c of ord){ const a=inicioMin(c), b=a+(c.duracao_min||DUR_C);
     if (grupo.length && a>=fimG) fecha();
     let r = fimR.findIndex(f=>f<=a); if (r<0) r = fimR.length; fimR[r]=b; out.set(c.id,{r,n:1}); grupo.push(c); fimG=Math.max(fimG,b); }
   if (grupo.length) fecha();
@@ -741,12 +747,12 @@ function grade(dias, cs, detalhe){
       for (const [a,b] of per) for (let m=a; m+durMin<=b; m+=PASSO){
         if (d<h0 || (d===h0 && m+PASSO<=minutosAgora())) continue;
         if (bloqueioEm(d, hhmm(m), PASSO)) continue;
-        if (doDia.some(c=>{ const x=inicioMin(c); return m < x+(c.duracao_min||DUR) && m+PASSO > x; })) continue;
+        if (doDia.some(c=>{ const x=inicioMin(c); return m < x+(c.duracao_min||DUR_C) && m+PASSO > x; })) continue;
         el.push(`<button class="vago" data-novo="${d}|${hhmm(m)}" style="top:${px(m)}px;height:${L}px" aria-label="Marcar às ${hhmm(m)}">+ marcar ${hhmm(m)}</button>`);
       }
     }
     const R = raias(doDia);
-    for (const c of doDia){ const a=inicioMin(c), dur=c.duracao_min||DUR, {r,n}=R.get(c.id), w=100/n;
+    for (const c of doDia){ const a=inicioMin(c), dur=c.duracao_min||DUR_C, {r,n}=R.get(c.id), w=100/n;
       const alt = Math.max(px(a+dur)-px(a)-2, 20);
       const det = [c.tipo?TIPOS[c.tipo]:"", STATUS[c.status]||c.status, c.pago?"Pago":"", !c.paciente_id?"sem cadastro":!c.pacientes?.telefone?"sem telefone":"",
         c.aviso1_em?"lembrete enviado":"", c.resposta?`respondeu “${c.resposta}”`:"", c.observacao||""].filter(Boolean).map(esc).join(" · ");
@@ -811,17 +817,17 @@ function ligarArrastar(el){
     col.ondragover = (e) => { if (!arr) return; e.preventDefault(); const m = posicao(col, e);
       if (!alvo) alvo = Object.assign(document.createElement("div"), { className:"alvo" });
       if (alvo.parentNode!==col) col.append(alvo);
-      alvo.style.top = ((m-ini)/PASSO*L)+"px"; alvo.style.height = ((arr.duracao_min||DUR)/PASSO*L)+"px"; };
+      alvo.style.top = ((m-ini)/PASSO*L)+"px"; alvo.style.height = ((arr.duracao_min||DUR_C)/PASSO*L)+"px"; };
     col.ondrop = async (e) => { e.preventDefault(); if (!arr) return; const c = arr, m = posicao(col, e); arr = null; limpa();
       await remarcarPara(c, col.dataset.col, hhmm(m)); };
   });
 }
 async function remarcarPara(c, d, h){
   const antes = partes(new Date(c.inicio)); if (antes.iso===d && antes.hora===h) return;
-  const ini = dataHora(d,h), dur = c.duracao_min||DUR;
+  const ini = dataHora(d,h), dur = c.duracao_min||DUR_C;
   if (ini<=new Date()) return toast("Esse horário já passou.", 5000);
   if (!confirm(`Remarcar ${nomeC(c)} para ${nomeDia(d)} às ${horaBonita(h)}?`)) return;
-  if (!noExpediente(h, dur) && !confirm(`${horaBonita(h)} a ${horaBonita(hhmm(minutos(h)+dur))} fica fora do expediente (ou no almoço). Remarcar mesmo assim?`)) return;
+  if (!noExpediente(h, dur) && !confirm(`${horaBonita(h)} a ${horaBonita(hhmm(minutos(h)+dur))} fica fora do horário de atendimento. Remarcar assim mesmo?`)) return;
   const conf = await ocupado(ini, c.id, dur); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
   const blq = bloqueioEm(d, h, dur); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
   try { await loja.salvarConsulta({ id:c.id, inicio:ini.toISOString(), ...zeraAvisos, status: statusAoMudar(c.status, ini) }); }
@@ -833,11 +839,11 @@ async function remarcarPara(c, d, h){
 function desenharBusca(){
   const q = semAcento($("#buscaAg").value), box = $("#resBusca"), dig = q.replace(/\D/g,"");
   if (q.length<2){ box.classList.add("oculto"); return; }
-  const r = cachePac.filter(p => semAcento(p.nome).includes(q) || (dig.length>=4 && ((p.telefone||"")+" "+(p.telefone2||"")).includes(dig))).slice(0,10);
+  const r = cachePac.filter(p => semAcento(p.nome).includes(q) || bateTel(p, dig)).slice(0,10);
   box.innerHTML = r.map(p => { const x=resumoPaciente(p); const pp=x.prox?partes(new Date(x.prox.inicio)):null;
     return `<button data-p="${p.id}"><span><b>${esc(p.nome)}</b><br><span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}</span></span>
       <span class="mini">${pp?`Próxima: ${pp.br} ${pp.hora}`:x.ultima?`Última: ${br(x.ultima)}`:"Nada marcado"}</span></button>`; }).join("")
-    || `<div class="vazio">Ninguém com esse nome.</div>`;
+    || `<div class="vazio">Nenhum paciente encontrado.</div>`;
   box.classList.remove("oculto");
   box.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const p=cachePac.find(x=>x.id===b.dataset.p); const x=resumoPaciente(p);
     $("#buscaAg").value=""; box.classList.add("oculto");
@@ -866,7 +872,7 @@ function telaLivres(tipoIni, esperaId, nomeIni, esperaPac){
         for (const [a,b] of EXPED) for (let m=minutos(a); m+dur<=minutos(b); m+=PASSO){
           if (pe==="m" && m>=12*60) continue; if (pe==="t" && m<12*60) continue;
           if (dataHora(d,hhmm(m))<=agora || bloqueioEm(d,hhmm(m),dur)) continue;
-          if (doD.some(c=>{ const x=inicioMin(c); return m < x+(c.duracao_min||DUR) && m+dur > x; })) continue;
+          if (doD.some(c=>{ const x=inicioMin(c); return m < x+(c.duracao_min||DUR_C) && m+dur > x; })) continue;
           achados.push([d,hhmm(m)]);
         }
       }
@@ -909,7 +915,9 @@ function telaEspera(){
     $("#eOk",f).onclick = async () => {
       const nome = $("#eNome",f).value.trim(); if (!nome) return toast("Falta o nome.");
       const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(nome));
-      try { await loja.salvarEspera({ paciente_id:ex?.id||null, nome, telefone:telParaBanco($("#eTel",f).value)||null, tipo:$("#eTipo",f).value||null,
+      const eTel = telParaBanco($("#eTel",f).value);
+      if (!telOk(eTel)) return toast("Telefone incompleto. Confira o DDD e o número.", 5000);
+      try { await loja.salvarEspera({ paciente_id:ex?.id||null, nome, telefone:eTel||null, tipo:$("#eTipo",f).value||null,
         preferencia:$("#ePref",f).value.trim()||null, observacao:$("#eObs",f).value.trim()||null }); }
       catch(e){ return toast("Não consegui incluir: "+e.message, 5000); }
       ["#eNome","#eTel","#ePref","#eObs"].forEach(s=>$(s,f).value=""); $("#eTipo",f).value="";
@@ -924,7 +932,7 @@ function telaNotas(){
   const lista = () => { const dd=cacheNotas.filter(n=>n.data===dia), gg=cacheNotas.filter(n=>!n.data);
     return `<h3>De ${br(dia)}</h3>${dd.map(item).join("")||`<p class="mini">Nenhuma.</p>`}<h3>Gerais</h3>${gg.map(item).join("")||`<p class="mini">Nenhuma.</p>`}`; };
   abrirModal(`<h2>Observações da agenda</h2>
-    <p class="mini" style="margin-top:0">Lembretes da recepção (ex.: "ligar para o laboratório", "Dr. chega às 10h"). Não anote aqui dado clínico.</p>
+    <p class="mini" style="margin-top:0">Não registre dados clínicos.</p>
     <div id="nLista">${lista()}</div>
     <h3>Nova observação</h3><div class="campo"><textarea id="nTxt" rows="2"></textarea></div>
     <div class="campo"><select id="nQuando"><option value="dia">Para ${br(dia)}</option><option value="geral">Geral (sem data)</option></select></div>
@@ -955,7 +963,7 @@ async function imprimir(){
     + dias.map(d => { const doD = cs.filter(c=>partes(new Date(c.inicio)).iso===d), tb = diaTodoBloqueado(d);
       if (modoSemana && !doD.length && !tb) return "";
       return `${modoSemana?`<h2>${nomeDia(d)}</h2>`:""}${tb?`<p>Dia bloqueado: ${esc(tb)}</p>`:""}${doD.length?`<table><thead><tr><th>Hora</th><th>Paciente</th><th>Tipo</th><th>Telefone</th><th>Situação</th><th>Pago</th><th>Observação</th></tr></thead><tbody>${
-        doD.map(c => { const a=inicioMin(c); return `<tr><td>${hhmm(a)}–${hhmm(a+(c.duracao_min||DUR))}</td><td>${esc(nomeC(c))}</td><td>${c.tipo?TIPOS[c.tipo]:""}</td><td>${c.pacientes?.telefone?fmtTel(c.pacientes.telefone):""}</td><td>${STATUS[c.status]||esc(c.status)}</td><td>${c.pago?"Sim":""}</td><td>${esc(c.observacao||"")}</td></tr>`; }).join("")}</tbody></table>`
+        doD.map(c => { const a=inicioMin(c); return `<tr><td>${hhmm(a)}–${hhmm(a+(c.duracao_min||DUR_C))}</td><td>${esc(nomeC(c))}</td><td>${c.tipo?TIPOS[c.tipo]:""}</td><td>${[c.pacientes?.telefone,c.pacientes?.telefone2].filter(Boolean).map(fmtTel).join("<br>")}</td><td>${STATUS[c.status]||esc(c.status)}</td><td>${c.pago?"Sim":""}</td><td>${esc(c.observacao||"")}</td></tr>`; }).join("")}</tbody></table>`
         : (tb?"":"<p>Nenhuma consulta.</p>")}`; }).join("");
   window.print();
 }
@@ -991,10 +999,9 @@ function telaAjustes(){
     <div class="linha2"><div class="campo"><label>Valor da 1ª vez (R$)</label><input id="aVP" type="number" min="0" step="10" value="${VAL_P}"></div>
       <div class="campo"><label>Valor das demais (R$)</label><input id="aVC" type="number" min="0" step="10" value="${VAL_C}"></div></div>
     <p class="mini">Retorno não é cobrado. Falta sem aviso ou mais de 6 meses sem consulta: a próxima é cobrada como 1ª vez.</p>
-    <h3>Expediente (todos os dias; folgas e feriados pelo Bloquear)</h3>
+    <h3>Horário de atendimento</h3>
     <div class="linha2"><div class="campo"><label>Manhã: das</label><input id="a1" type="time" step="900" value="${ex(0)[0]}"></div><div class="campo"><label>às</label><input id="a2" type="time" step="900" value="${ex(0)[1]}"></div></div>
-    <div class="linha2"><div class="campo"><label>Tarde: das (vazio = sem tarde)</label><input id="a3" type="time" step="900" value="${ex(1)[0]}"></div><div class="campo"><label>às</label><input id="a4" type="time" step="900" value="${ex(1)[1]}"></div></div>
-    <p class="mini">O tempo entre a manhã e a tarde aparece na agenda como intervalo de almoço. Mudar a duração não altera as consultas já marcadas.</p>
+    <div class="linha2"><div class="campo"><label>Tarde: das</label><input id="a3" type="time" step="900" value="${ex(1)[0]}"></div><div class="campo"><label>às</label><input id="a4" type="time" step="900" value="${ex(1)[1]}"></div></div>
     <h3>Aviso de urgência com o app fechado</h3>
     <p class="mini" id="aPushSit">${DEMO ? "Não funciona no modo demonstração." : "Conferindo..."}</p>
     ${DEMO ? "" : `<div class="botoes" style="justify-content:flex-start;margin-top:0"><button class="bt peq" id="aPush">Ativar neste aparelho</button><button class="bt peq" id="aPushT">Mandar aviso de teste</button></div>`}
@@ -1048,7 +1055,7 @@ function telaAjustes(){
 function desenharPacientes(){
   const q = semAcento($("#buscaPac").value);
   const filtro = $("#filtroPac").value;
-  let lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || ((p.telefone||"")+" "+(p.telefone2||"")).includes(q.replace(/\D/g,"")||"§"))
+  let lista = cachePac.filter(p => !q || semAcento(p.nome).includes(q) || bateTel(p, q))
     .map(p => ({p, r: resumoPaciente(p)}));
   const FILTROS = {
     todos: () => true,
@@ -1069,7 +1076,7 @@ function desenharPacientes(){
     const prox = pp ? ` · Próxima: <b>${pp.br} ${horaBonita(pp.hora)}</b>${r.prox.tipo?` (${TIPOS[r.prox.tipo].toLowerCase()})`:""}` : " · Nada marcado";
     return `<button class="pac" data-p="${p.id}"><span><b>${esc(p.nome)}</b><br>
     <span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}${p.contato_nome?" — "+esc(p.contato_nome):""}${p.telefone2?" · "+fmtTel(p.telefone2)+(p.contato_nome2?" — "+esc(p.contato_nome2):""):""}${p.cidade?" · "+esc(p.cidade):""}</span>
-    <span class="mini sit">${ult}${prox}</span></span><span class="mini">abrir ›</span></button>`; }).join("")
+    <span class="mini sit">${ult}${prox}</span></span></button>`; }).join("")
     || `<div class="vazio">Nenhum paciente${q?" com esse nome":""}${filtro!=="todos"?" neste filtro":""}.</div>`;
   $("#listaPac").querySelectorAll("[data-p]").forEach(b => b.onclick = () => formPaciente(cachePac.find(p=>p.id===b.dataset.p)));
 }
@@ -1082,12 +1089,12 @@ async function desenharPendencias(){
   const pend = [];
   for (const c of cs){
     let motivo = null;
-    { const p=partes(new Date(c.inicio)); const bl=bloqueioEm(p.iso,p.hora,c.duracao_min||DUR); if (bl) motivo = `Horário bloqueado (${bl}) — remarcar`; }
+    { const p=partes(new Date(c.inicio)); const bl=bloqueioEm(p.iso,p.hora,c.duracao_min||DUR_C); if (bl) motivo = `Horário bloqueado (${bl})`; }
     if (motivo) ;
-    else if (c.status==="remarcar") motivo = "Pediu para remarcar — ligar";
-    else if (!c.paciente_id) motivo = "Sem cadastro — tirar foto da capa";
-    else if (!c.pacientes?.telefone && !c.pacientes?.sem_whatsapp) motivo = "Sem telefone — completar cadastro";
-    else if (falhas.some(f=>f.consulta_id===c.id)) motivo = "Mensagem não entregue — conferir telefone";
+    else if (c.status==="remarcar") motivo = "Pediu remarcação";
+    else if (!c.paciente_id) motivo = "Sem cadastro";
+    else if (!c.pacientes?.telefone && !c.pacientes?.sem_whatsapp) motivo = "Sem telefone";
+    else if (falhas.some(f=>f.consulta_id===c.id)) motivo = "Lembrete não entregue";
     if (motivo) pend.push({c, motivo});
   }
   $("#contPend").textContent = pend.length; $("#contPend").classList.toggle("oculto", !pend.length);
@@ -1099,7 +1106,7 @@ async function desenharPendencias(){
     const hrs = (d) => d ? (Date.now()-d.getTime())/3.6e6 : Infinity;
     // envio desligado é escolha (WhatsApp entra depois): não vira alerta para a secretária
     if (hrs(quando(est.ultima_rodada)) > 3) alertas.push("A rotina de lembretes não roda há mais de 3 horas. Avise o Caio.");
-    if (String(est.wa_conexao||"").startsWith("caiu")) alertas.push("O WhatsApp automático desconectou (troca de celular ou app sem abrir há 2 semanas). Os lembretes pararam. Avise o Caio.");
+    if (String(est.wa_conexao||"").startsWith("caiu")) alertas.push("WhatsApp desconectado. Os lembretes pararam. Avise o Caio.");
     if (hrs(quando(est.ultimo_backup)) > 36) alertas.push("O backup diário está atrasado. Avise o Caio.");
     else if (est.ultimo_backup && /drive=erro/.test(est.ultimo_backup)) alertas.push("A cópia do backup no Google Drive não está saindo. Avise o Caio.");
   }
@@ -1111,7 +1118,7 @@ async function desenharPendencias(){
         ${!c.paciente_id ? `<button class="bt pri peq" data-foto="${c.id}">Foto da capa</button><button class="bt peq" data-vinc="${c.id}">Escolher paciente já cadastrado</button>` : ""}
         ${c.paciente_id && !c.pacientes?.telefone ? `<button class="bt pri peq" data-edpac="${c.paciente_id}">Completar telefone</button>` : ""}
         <button class="bt peq" data-abrir="${c.id}">Abrir consulta</button></div></div>`; }).join("")
-    || `<div class="vazio">Nada pendente.</div>`;
+    || `<div class="vazio">Nenhuma pendência.</div>`;
   const porId = Object.fromEntries(cs.map(c=>[c.id,c]));
   $("#listaPend").querySelectorAll("[data-foto]").forEach(b => b.onclick = () => { consultaParaVincular = b.dataset.foto; $("#fotoCapa").click(); });
   $("#listaPend").querySelectorAll("[data-vinc]").forEach(b => b.onclick = () => escolherPaciente(porId[b.dataset.vinc]));
@@ -1124,6 +1131,11 @@ function fmtTel(t){ const d=String(t).replace(/\D/g,"").replace(/^55/,""); retur
 // Ao sair de qualquer campo de telefone, completa o DDD 11 e formata na hora (antes só completava ao salvar).
 document.addEventListener("focusout", e => { const i=e.target; if (i?.matches?.('input[inputmode="tel"]') && i.value.trim()) { const d=telParaBanco(i.value); if (d.length>=12) i.value=fmtTel(d); } });
 // Celular antigo com 8 dígitos (antes do 9 na frente, começa com 6 a 9) ganha o 9: só assim o WhatsApp acha o número.
+async function acao(bt, fn, erro="Não salvou"){ if (bt?.disabled) return; if (bt) bt.disabled = true;
+  try { return await fn(); } catch(e){ toast(erro + ": " + (e?.message||e), 6000); } finally { if (bt) bt.disabled = false; } }
+function telOk(d){ return !d || /^55\d{10,11}$/.test(d); }
+function bateTel(p, q){ const d=String(q||"").replace(/\D/g,""); if (d.length<4) return false;
+  const tels=[p.telefone,p.telefone2].filter(Boolean); return tels.some(t=>t.includes(d)) || (d.length>=8 && tels.includes(telParaBanco(d))); }
 function telParaBanco(t){ let d=String(t||"").replace(/\D/g,""); if (d[0]==="0"&&(d.length===11||d.length===12)) d=d.slice(1);
   if (d.length===8 && /[6-9]/.test(d[0])) d="9"+d;
   if (d.length===10 && /[6-9]/.test(d[2])) d=d.slice(0,2)+"9"+d.slice(2);
@@ -1168,7 +1180,7 @@ async function formConsulta(c){
       <button class="bt" id="fFechar">Fechar</button><button class="bt pri" id="fSalvar">Salvar</button></div>`,
   (f, fechar) => {
     const vinc = () => { const n=$("#fNome",f).value; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(n));
-      $("#fVinc",f).textContent = !n ? "" : ex ? `Cadastrado${ex.telefone?" · "+fmtTel(ex.telefone):" · SEM TELEFONE"}` : "Ainda sem cadastro — fica nas pendências"; };
+      $("#fVinc",f).textContent = !n ? "" : ex ? `Cadastrado${ex.telefone?" · "+fmtTel(ex.telefone):" · sem telefone"}` : "Sem cadastro"; };
     // duração acompanha o tipo enquanto a secretária não mudar à mão
     let durMexida = !novo;
     $("#fDur",f).oninput = () => { durMexida = true; };
@@ -1193,8 +1205,11 @@ async function formConsulta(c){
     $("#fSalvar",f).onclick = async () => {
       const nome = $("#fNome",f).value.trim(); if (!nome) return toast("Falta o nome do paciente.");
       if (!$("#fData",f).value || !$("#fHora",f).value) return toast("Falta o dia ou a hora.");
-      const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(nome));
-      const ini = dataHora($("#fData",f).value, $("#fHora",f).value), dur = Number($("#fDur",f).value)||DUR;
+      // Homônimos: mantém o cadastro já ligado; sem ele, fica sem cadastro e a escolha é feita em Pendências.
+      const iguais = cachePac.filter(x=>semAcento(x.nome)===semAcento(nome));
+      const ex = iguais.length > 1 ? iguais.find(x=>x.id===c.paciente_id) : iguais[0];
+      if (iguais.length > 1 && !ex) toast("Há mais de um cadastro com esse nome. Escolha qual em Pendências.", 6000);
+      const ini = dataHora($("#fData",f).value, $("#fHora",f).value), dur = Number($("#fDur",f).value)||DUR_C;
       if (st!=="cancelada"){
         const conflito = await ocupado(ini, c.id, dur);
         if (conflito && !confirm(`Já tem ${conflito} nesse horário. Marcar mesmo assim?`)) return;
@@ -1204,7 +1219,7 @@ async function formConsulta(c){
       if ((novo || mudouData) && ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000);
       if (blq && (novo || mudouData) && st!=="cancelada" && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       if ((novo || mudouData) && st!=="cancelada" && !noExpediente($("#fHora",f).value, dur)
-        && !confirm(`${horaBonita($("#fHora",f).value)} a ${horaBonita(hhmm(minutos($("#fHora",f).value)+dur))} fica fora do expediente (ou no almoço). Marcar mesmo assim?`)) return;
+        && !confirm(`${horaBonita($("#fHora",f).value)} a ${horaBonita(hhmm(minutos($("#fHora",f).value)+dur))} fica fora do horário de atendimento. Marcar assim mesmo?`)) return;
       // mudou dia/hora: lembretes saem de novo e a confirmação antiga não vale
       const status = mudouData ? statusAoMudar(st, ini) : st;
       const bt = $("#fSalvar",f); bt.disabled = true;
@@ -1230,17 +1245,17 @@ async function formConsulta(c){
 async function ocupado(ini, ignorarId, dur=DUR){
   const d = partes(ini).iso; const cs = await loja.consultas(d,d);
   const a = ini.getTime(), b = a + dur*60000;
-  const c = cs.find(x => { const xi=new Date(x.inicio).getTime(); return x.id!==ignorarId && x.status!=="cancelada" && a < xi+(x.duracao_min||DUR)*60000 && b > xi; });
+  const c = cs.find(x => { const xi=new Date(x.inicio).getTime(); return x.id!==ignorarId && x.status!=="cancelada" && a < xi+(x.duracao_min||DUR_C)*60000 && b > xi; });
   return c ? (c.pacientes?.nome || c.paciente_nome) : null;
 }
 
 // ---------- formulário de paciente ----------
-const CAMPOS = [["nome","Nome completo"],["telefone","Telefone (WhatsApp)"],["contato_nome","Quem atende esse telefone"],
-  ["telefone2","2º telefone (WhatsApp)"],["contato_nome2","Quem atende o 2º telefone"],
+const CAMPOS = [["nome","Nome completo"],["telefone","Celular (WhatsApp)"],["contato_nome","Contato"],
+  ["telefone2","2º celular (WhatsApp)"],["contato_nome2","Contato do 2º celular"],
   ["nascimento","Nascimento","date"],["sexo","Sexo"],["nome_mae","Nome da mãe"],["cpf","CPF"],["rg","RG"],
   ["email","E-mail"],["endereco","Endereço"],["bairro","Bairro"],["cep","CEP"],["cidade","Cidade"],
   ["escolaridade","Escolaridade"],["estado_civil","Estado civil"],["profissao","Profissão"],["data_ficha","Data da ficha","date"],
-  ["ultima_consulta_antes","Última consulta antes da agenda (do prontuário)","date"],["observacao","Observação"]];
+  ["ultima_consulta_antes","Última consulta (prontuário)","date"],["observacao","Observação"]];
 let consultaParaVincular = null;
 
 function formPaciente(p = {}, duvidosos = [], aviso = ""){
@@ -1255,7 +1270,7 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       <div class="botoes" style="justify-content:flex-start;margin-top:8px"><button class="bt pri peq" id="pMarcar">+ Marcar ${sugereTipo(p)==="retorno"?"retorno":"consulta"}</button></div></div>`;
   abrirModal(`<h2>${p.id?esc(p.nome):"Novo paciente"}</h2>
     ${aviso?`<div class="aviso">${aviso}</div>`:""}${hist}
-    ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" — conferir":""}</label>
+    ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" (conferir)":""}</label>
       <input data-k="${k}" type="${tipo||"text"}" value="${esc((k==="telefone"||k==="telefone2")&&p[k]?fmtTel(telParaBanco(p[k])||p[k]):p[k]||"")}" ${k==="telefone"||k==="telefone2"?'inputmode="tel"':""}></div>`).join("")}
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pSemW" ${p.sem_whatsapp?"checked":""} style="width:auto"> Não quer receber lembrete por WhatsApp</label>
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="pTel2" ${p.lembrete_tel2===false?"":"checked"} style="width:auto"> Mandar o lembrete também no 2º telefone</label>
@@ -1265,17 +1280,23 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
     if (p.id) $("#pExcluir",f).onclick = async () => {
       // Cadastro duplicado: se há outro com o mesmo nome, as consultas passam para ele e os campos vazios dele
       // são completados com os deste. Sem duplicado, as consultas ficam sem cadastro (Pendências).
-      const dup = cachePac.find(x => x.id!==p.id && semAcento(x.nome)===semAcento(p.nome));
       const n = r ? r.cs.length : 0;
+      const fichaTxt = x => [x.nascimento?"nasc. "+br(x.nascimento):"", x.cpf?"CPF "+x.cpf:"", x.telefone?fmtTel(x.telefone):"", x.nome_mae?"mãe "+x.nome_mae:""].filter(Boolean).join(", ") || "sem outros dados";
+      let dup = cachePac.find(x => x.id!==p.id && semAcento(x.nome)===semAcento(p.nome));
+      if (dup && !confirm(`Existe outro cadastro com o mesmo nome.\n\nEste: ${fichaTxt(p)}\nOutro: ${fichaTxt(dup)}\n\nÉ a mesma pessoa? OK = sim, juntar no outro. Cancelar = não.`)) dup = null;
       const msg = dup
-        ? `Excluir este cadastro de ${p.nome}?\n\nExiste outro cadastro com o mesmo nome${dup.telefone?" ("+fmtTel(dup.telefone)+")":""}. ${n?`As ${n} consulta(s) deste passam para o outro, e `:""}os dados que faltarem no outro são copiados deste.`
-        : `Excluir o cadastro de ${p.nome}?\n\n${n?`As ${n} consulta(s) dele continuam na agenda, mas sem cadastro (aparecem em Pendências). `:""}Não dá para desfazer.`;
+        ? `Excluir este cadastro e juntar no outro?\n\n${n?`As ${n} consultas deste passam para o outro. `:""}Os dados que faltarem no outro são copiados deste.`
+        : `Excluir o cadastro de ${p.nome}?\n\n${n?`As ${n} consultas ficam na agenda sem cadastro (em Pendências). `:""}Não dá para desfazer.`;
       if (!confirm(msg)) return;
       try {
         if (dup) {
           const completa = { id:dup.id };
           for (const [k] of CAMPOS) if (!dup[k] && p[k]) completa[k] = p[k];
-          if (!dup.telefone2 && p.telefone && dup.telefone && p.telefone!==dup.telefone && !completa.telefone2) { completa.telefone2 = p.telefone; completa.contato_nome2 = p.contato_nome || null; }
+          delete completa.telefone; delete completa.telefone2; delete completa.contato_nome; delete completa.contato_nome2;
+          const nums = [[dup.telefone,dup.contato_nome],[dup.telefone2,dup.contato_nome2],[p.telefone,p.contato_nome],[p.telefone2,p.contato_nome2]]
+            .map(([t,n])=>[telParaBanco(t),n]).filter(([t],i,a)=>t && a.findIndex(([u])=>u===t)===i).slice(0,2);
+          const [t1,t2] = [nums[0]||[null,null], nums[1]||[null,null]];
+          if (t1[0]!==dup.telefone || t2[0]!==(dup.telefone2||null)) Object.assign(completa, { telefone:t1[0], contato_nome:t1[1]||null, telefone2:t2[0], contato_nome2:t2[1]||null });
           if (Object.keys(completa).length > 1) await loja.salvarPaciente(completa);
         }
         await loja.excluirPaciente(p.id, dup?.id || null);
@@ -1283,7 +1304,7 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       } catch(e){ toast("Não consegui excluir: " + e.message, 6000); }
     };
     if (r) $("#pMarcar",f).onclick = () => { fechar(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p.nome, tipo:sugereTipo(p) }); };
-    $("#pSalvar",f).onclick = async () => {
+    $("#pSalvar",f).onclick = () => acao($("#pSalvar",f), async () => {
       const novo = { ...(p.id?{id:p.id}:{}), origem: p.origem || "manual" };
       f.querySelectorAll("[data-k]").forEach(i => novo[i.dataset.k] = i.value.trim() || null);
       novo.sem_whatsapp = $("#pSemW",f).checked;
@@ -1291,6 +1312,7 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       if (!novo.nome) return toast("Falta o nome.");
       novo.telefone = telParaBanco(novo.telefone) || null;
       novo.telefone2 = telParaBanco(novo.telefone2) || null;
+      if (!telOk(novo.telefone) || !telOk(novo.telefone2)) return toast("Telefone incompleto. Confira o DDD e o número.", 5000);
       if (novo.telefone2 && novo.telefone2 === novo.telefone) novo.telefone2 = null;
       if (!novo.telefone && novo.telefone2) { novo.telefone = novo.telefone2; novo.contato_nome = novo.contato_nome || novo.contato_nome2; novo.telefone2 = null; novo.contato_nome2 = null; }
       const dup = cachePac.find(x => x.id!==novo.id && semAcento(x.nome)===semAcento(novo.nome));
@@ -1298,10 +1320,11 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       const salvo = await loja.salvarPaciente(novo);
       // vincula consultas sem cadastro com o mesmo nome (ou a da pendência escolhida)
       const h = hojeISO(); const cs = await loja.consultas(somaDias(h,-1), somaDias(h,120));
-      for (const c of cs) if (!c.paciente_id && (c.id===consultaParaVincular || semAcento(c.paciente_nome)===semAcento(salvo.nome)))
+      const homonimo = cachePac.some(x => x.id!==salvo.id && semAcento(x.nome)===semAcento(salvo.nome));
+      for (const c of cs) if (!c.paciente_id && (c.id===p._vincular || (!homonimo && semAcento(c.paciente_nome)===semAcento(salvo.nome))))
         await loja.salvarConsulta({ id:c.id, paciente_id:salvo.id, paciente_nome:salvo.nome });
-      consultaParaVincular = null; fechar(); toast("Paciente salvo."); desenhar();
-    };
+      fechar(); toast("Paciente salvo."); desenhar();
+    });
   });
 }
 
@@ -1311,8 +1334,8 @@ function escolherPaciente(c){
     <div class="botoes"><button class="bt" id="eFechar">Fechar</button></div>`, (f, fechar) => {
     const lista = () => { const q=$("#ePesq",f).value; const r = q ? candidatos(q) : cachePac;
       $("#eLista",f).innerHTML = r.slice(0,20).map(p=>`<button class="pac" data-p="${p.id}"><b>${esc(p.nome)}</b><span class="mini">${p.telefone?fmtTel(p.telefone):"sem telefone"}</span></button>`).join("") || `<div class="vazio">Ninguém parecido. Use a foto da capa.</div>`;
-      $("#eLista",f).querySelectorAll("[data-p]").forEach(b => b.onclick = async () => { const p=cachePac.find(x=>x.id===b.dataset.p);
-        await loja.salvarConsulta({ id:c.id, paciente_id:p.id, paciente_nome:p.nome }); fechar(); toast("Vinculado."); desenhar(); }); };
+      $("#eLista",f).querySelectorAll("[data-p]").forEach(b => b.onclick = () => acao(b, async () => { const p=cachePac.find(x=>x.id===b.dataset.p);
+        await loja.salvarConsulta({ id:c.id, paciente_id:p.id, paciente_nome:p.nome }); fechar(); toast("Vinculado."); desenhar(); })); };
     $("#ePesq",f).oninput = lista; lista(); $("#eFechar",f).onclick = fechar;
   });
 }
@@ -1326,15 +1349,16 @@ async function reduzirFoto(arquivo, lado=1600){
   return cv.toDataURL("image/jpeg", 0.85).split(",")[1];
 }
 $("#fotoCapa").onchange = async (e) => {
+  const vinc = consultaParaVincular; consultaParaVincular = null;
   const arq = e.target.files?.[0]; e.target.value=""; if (!arq) return;
   if (DEMO) return formPaciente({}, [], "Modo demonstração: a leitura automática da foto só funciona com o servidor ligado. Preencha à mão para testar.");
-  toast("Lendo a capa… (uns 10 segundos)", 9000);
+  toast("Lendo a foto", 9000);
   try {
     const r = await loja.ia({ tipo:"capa", imagem: await reduzirFoto(arq), mediaType:"image/jpeg" });
     if (r.eh_capa === false) return toast("Essa foto não parece a capa do prontuário. Tente de novo, de frente e com luz.");
-    const p = {...r, origem:"capa"}; if (r.outros_telefones) p.observacao = "Outros telefones: " + r.outros_telefones;
-    delete p.campos_duvidosos; delete p.eh_capa; delete p.outros_telefones;
-    formPaciente(p, r.campos_duvidosos||[], "Confira os dados lidos da foto antes de salvar. Campos em laranja: leitura incerta.");
+    const p = {...r, origem:"capa", _vincular: vinc}; if (r.outros_telefones) p.observacao = [r.observacao, "Outros telefones: " + r.outros_telefones].filter(Boolean).join(" · ");
+    delete p.campos_duvidosos; delete p.eh_capa; delete p.outros_telefones; if (!vinc) delete p._vincular;
+    formPaciente(p, r.campos_duvidosos||[], "Confira os campos destacados.");
   } catch(err){ toast("Não consegui ler a foto: " + err.message); }
 };
 
@@ -1363,18 +1387,18 @@ mic.addEventListener("pointerup", () => { if (Date.now()-apertouEm > 450) pararF
 mic.addEventListener("contextmenu", e => e.preventDefault());
 
 function janelaFala(texto){
-  abrirModal(`<h2>Pedido por voz</h2>
-    <div class="campo"><label>O que você disse (pode corrigir)</label><textarea id="vTexto" class="fala" rows="2" placeholder="Ex.: marca a Maria Exemplo dia 18 às 14 horas">${esc(texto)}</textarea></div>
+  abrirModal(`<h2>Agendar por voz</h2>
+    <div class="campo"><label>Pedido</label><textarea id="vTexto" class="fala" rows="2" placeholder="Ex.: marca a Maria Exemplo dia 18 às 14 horas">${esc(texto)}</textarea></div>
     <div id="vRes"></div>
-    <div class="botoes"><button class="bt" id="vFechar">Cancelar</button><button class="bt pri" id="vEntender">Entender</button></div>`,
+    <div class="botoes"><button class="bt" id="vFechar">Cancelar</button><button class="bt pri" id="vEntender">Continuar</button></div>`,
   (f, fechar) => {
     $("#vFechar",f).onclick = fechar;
     const entender = async () => {
       const t = $("#vTexto",f).value.trim(); if (!t) return;
-      $("#vRes",f).innerHTML = `<p class="mini">Entendendo…</p>`;
+      $("#vRes",f).innerHTML = `<p class="mini">Aguarde</p>`;
       let ped;
       try { ped = DEMO ? interpretarLocal(t) : await loja.ia({ tipo:"voz", texto:t }); }
-      catch { ped = interpretarLocal(t); toast("IA indisponível agora: usei a interpretação simples. Confira com atenção.", 5000); }
+      catch { ped = interpretarLocal(t); toast("Confira os dados antes de confirmar.", 5000); }
       mostrarPedido(f, ped, fechar);
     };
     $("#vEntender",f).onclick = entender;
@@ -1401,9 +1425,9 @@ function mostrarPedido(f, ped, fechar){
   box.innerHTML = `<div class="cartao">
     <div class="resumo">${verbo}</div>
     <div class="campo"><label>Paciente</label><select id="vPac">
-      ${cands.length>1 && !exato?`<option value="__" selected>— escolha o paciente (${cands.length} parecidos) —</option>`:""}
+      ${cands.length>1 && !exato?`<option value="__" selected>Selecione o paciente</option>`:""}
       ${cands.map(p=>`<option value="${p.id}">${esc(p.nome)}${p.telefone?"":" (sem telefone)"}</option>`).join("")}
-      <option value="">${esc(ped.paciente_nome||"")} — ainda sem cadastro</option></select></div>
+      <option value="">${esc(ped.paciente_nome||"")} (sem cadastro)</option></select></div>
     ${ped.acao==="marcar"?`<div class="campo"><label>Tipo</label><select id="vTipo">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>`:""}
     ${ped.acao!=="desmarcar" || !ped.data ? "" : ""}
     <div class="linha2"><div class="campo"><label>${ped.acao==="remarcar"?"Novo dia":"Dia"}</label><input id="vData" type="date" value="${esc(dataAlvo||"")}"></div>
@@ -1415,7 +1439,7 @@ function mostrarPedido(f, ped, fechar){
     const ajusta = () => { if (ped.tipo) return; $("#vTipo",f).value = sugereTipo(cachePac.find(p=>p.id===$("#vPac",f).value)); };
     if (ped.tipo) $("#vTipo",f).value = ped.tipo; ajusta(); $("#vPac",f).onchange = ajusta;
   }
-  $("#vOk",f).onclick = async () => {
+  $("#vOk",f).onclick = () => acao($("#vOk",f), async () => {
     const pid = $("#vPac",f).value; if (pid==="__") return toast("Escolha qual paciente.");
     const pac = cachePac.find(p=>p.id===pid);
     const nome = pac?.nome || ped.paciente_nome; const d=$("#vData",f).value, h=$("#vHora",f).value;
@@ -1429,21 +1453,22 @@ function mostrarPedido(f, ped, fechar){
       await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:durV, status:"agendada", tipo:$("#vTipo",f)?.value||null, observacao:ped.observacao||null, origem:"voz" });
       toast(`Marcado (${(TIPOS[$("#vTipo",f)?.value]||"consulta").toLowerCase()}): ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
     } else {
-      // acha a próxima consulta desse paciente (no dia falado, se houver)
+      // acha a próxima consulta desse paciente (no dia falado, se houver; ao desmarcar vale o dia corrigido no campo)
+      const dAlvo = ped.acao==="desmarcar" ? (d || ped.data) : ped.data;
       const h0=hojeISO(); const cs = (await loja.consultas(h0, somaDias(h0,120))).filter(c =>
         ["agendada","confirmada","remarcar"].includes(c.status) && new Date(c.inicio) > new Date() &&
-        (pid ? c.paciente_id===pid : semAcento(c.paciente_nome).includes(semAcento(nome))) &&
-        (!ped.data || partes(new Date(c.inicio)).iso===ped.data));
-      if (cs.length > 1 && !ped.data) return toast(`${nome} tem ${cs.length} consultas marcadas (${cs.slice(0,3).map(c=>{const p=partes(new Date(c.inicio)); return `${p.dm} ${horaBonita(p.hora)}`;}).join(", ")}). Diga também o dia, ex.: “${ped.acao==="desmarcar"?"desmarca":"remarca"} ${nome} de ${partes(new Date(cs[0].inicio)).dm}…”.`, 8000);
+        (pid ? c.paciente_id===pid : semAcento(c.paciente_nome).trim()===semAcento(nome).trim()) &&
+        (!dAlvo || partes(new Date(c.inicio)).iso===dAlvo));
+      if (cs.length > 1 && !dAlvo) return toast(`${nome} tem ${cs.length} consultas marcadas (${cs.slice(0,3).map(c=>{const p=partes(new Date(c.inicio)); return `${p.dm} ${horaBonita(p.hora)}`;}).join(", ")}). Diga também o dia, ex.: “${ped.acao==="desmarcar"?"desmarca":"remarca"} ${nome} de ${partes(new Date(cs[0].inicio)).dm}…”.`, 8000);
       const alvo = cs[0]; if (!alvo) return toast("Não achei consulta futura desse paciente.");
       if (ped.acao==="desmarcar"){ await loja.salvarConsulta({ id:alvo.id, status:"cancelada" }); toast(`Desmarcado: ${nome}.`); }
       else { if (!d||!h) return toast("Falta o novo dia ou hora.");
-        const ini=dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf=await ocupado(ini, alvo.id, alvo.duracao_min||DUR); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
-        const blq = bloqueioEm(d, h, alvo.duracao_min||DUR); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
+        const ini=dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf=await ocupado(ini, alvo.id, alvo.duracao_min||DUR_C); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
+        const blq = bloqueioEm(d, h, alvo.duracao_min||DUR_C); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
         await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", ...zeraAvisos }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
     }
     fechar(); trocarAba("agenda");
-  };
+  });
 }
 
 // Intérprete simples (modo demonstração e reserva se a IA falhar)
@@ -1525,7 +1550,7 @@ $("#novaCons").onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0] });
 $("#backup").onclick = async () => {
   const dados = await loja.tudo(); const a=document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(dados,null,1)],{type:"application/json"}));
-  a.download = `agenda-backup-${hojeISO()}.json`; a.click(); toast("Cópia baixada. Guarde no Google Drive do consultório.");
+  a.download = `agenda-backup-${hojeISO()}.json`; a.click(); toast("Arquivo baixado. Guarde no Google Drive do consultório.");
 };
 if (CFG.nomeConsultorio) $("#tituloApp").textContent = CFG.nomeConsultorio;
 
@@ -1553,7 +1578,7 @@ const TXT_PERG = () => "Para o Dr. Walmir avaliar o pedido de receita, responda 
 const dataBR = (iso) => iso ? iso.split("-").reverse().join("/") : "";
 // Dias úteis: pula sábado, domingo e feriados da agenda.
 function somaDiasUteis(iso, n){ let d=iso; while (n>0){ d=somaDias(d,1); const s=diaSemana(d); if (s!==0 && s!==6 && !feriado(d)) n--; } return d; }
-const pacDoNome = (nome) => cachePac.find(x => x.nome.trim().toLowerCase()===String(nome||"").trim().toLowerCase()) || null;
+const pacDoNome = (nome) => cachePac.find(x => semAcento(x.nome).trim()===semAcento(String(nome||"")).trim()) || null;
 let cachePed = [];
 const urgAbertas = () => cachePed.filter(x => x.urgencia && !x.urgencia_ciente_em);
 const pedAbertos = () => cachePed.filter(x => ["responder","medico","pronto"].includes(x.situacao));
@@ -1594,8 +1619,8 @@ function formPedido(){
   abrirModal(`<h2>Novo pedido</h2>
     <div class="campo"><label>Paciente</label><input id="qNome" list="dlPacQ" autocomplete="off" placeholder="Nome do paciente"><datalist id="dlPacQ">${cachePac.map(x=>`<option value="${esc(x.nome)}">`).join("")}</datalist></div>
     <div class="campo"><label>O que pediu</label><select id="qTipo">${Object.entries(TIPOS_PED).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div>
-    <div class="campo"><label>Detalhes (como o paciente pediu)</label><textarea id="qDesc" rows="3" placeholder="Ex.: pediu a receita do remédio X; relatório para o INSS"></textarea></div>
-    <label class="marca urg"><input type="checkbox" id="qUrg"> Possível urgência (piora forte, risco, pensamento de se machucar, intoxicação). Na dúvida, marque.</label>
+    <div class="campo"><label>Descrição</label><textarea id="qDesc" rows="3" placeholder="Ex.: pediu a receita do remédio X; relatório para o INSS"></textarea></div>
+    <label class="marca urg"><input type="checkbox" id="qUrg"> Possível urgência (risco, piora forte). Na dúvida, marque.</label>
     <div id="qUrgTxt" class="aviso erro oculto"><b>Responda já ao paciente com este texto:</b><p id="qUrgP"></p><button class="bt peq" id="qUrgCop">Copiar texto</button></div>
     <div id="qRegra"></div>
     <div class="botoes"><button class="bt" id="qCanc">Cancelar</button><button class="bt pri" id="qOk">Salvar pedido</button></div>`, (f, fechar) => {
@@ -1689,7 +1714,7 @@ function desenharPedidos(){
   ];
   const ord = (a,b) => (b.urgencia&&!b.urgencia_ciente_em) - (a.urgencia&&!a.urgencia_ciente_em) || String(a.prazo||a.criado_em).localeCompare(String(b.prazo||b.criado_em));
   const html = grupos.map(([t,fil]) => { const l = cachePed.filter(fil).sort(ord); return l.length ? `<h3 class="grupo-ped">${t} (${l.length})</h3><div class="lista">${l.map(item).join("")}</div>` : ""; }).join("");
-  $("#listaPed").innerHTML = html || `<p class="mini">Nenhum pedido. Quando um paciente pedir receita, relatório, atestado ou documento, registre aqui em "Novo pedido".</p>`;
+  $("#listaPed").innerHTML = html || `<div class="vazio">Nenhum pedido.</div>`;
   $("#listaPed").querySelectorAll("[data-ped]").forEach(b => b.onclick = () => verPedido(cachePed.find(x=>x.id===b.dataset.ped)));
 }
 
@@ -1727,7 +1752,7 @@ async function telaLogin(sb){
     <div class="campo"><label>Senha</label><input id="lSenha" type="password" autocomplete="current-password"></div>
     <div class="botoes"><button class="bt pri" id="lOk">Entrar</button></div>`, (f, fechar) => {
       $("#lOk",f).onclick = async () => { const { error } = await sb.auth.signInWithPassword({ email:$("#lEmail",f).value.trim(), password:$("#lSenha",f).value });
-        if (error) return toast("E-mail ou senha não conferem."); fechar(); res(); };
+        if (error) return toast("E-mail ou senha incorretos."); fechar(); res(); };
     }, true));
 }
 
@@ -1736,6 +1761,7 @@ async function telaLogin(sb){
   else {
     loja = await lojaSupabase(); $("#selo").textContent = "Conectado";
     const { data } = await loja.sb.auth.getSession(); if (!data.session) await telaLogin(loja.sb);
+    loja.sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.reload(); });
     $("#btSair").classList.remove("oculto"); $("#btSair").onclick = async () => { await loja.sb.auth.signOut(); location.reload(); };
   }
   loja.ouvir(() => desenhar());

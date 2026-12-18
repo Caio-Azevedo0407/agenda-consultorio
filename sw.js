@@ -1,5 +1,5 @@
 // Guarda a "casca" do app para abrir rápido; dados sempre vêm do servidor.
-const CACHE = "agenda-v25";
+const CACHE = "agenda-v26";
 const ARQS = ["./", "index.html", "config.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQS))));
 self.addEventListener("activate", (e) => e.waitUntil(
@@ -9,8 +9,11 @@ self.addEventListener("fetch", (e) => {
   // a biblioteca do Supabase (versão fixa no jsDelivr) também fica guardada, para o app abrir com internet ruim
   const lib = u.hostname === "cdn.jsdelivr.net" && u.pathname.includes("@supabase/");
   if (e.request.method !== "GET" || (u.origin !== location.origin && !lib)) return;
-  e.respondWith(fetch(e.request).then((r) => {
-    const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r;
+  // navegação sem o cache HTTP do GitHub Pages (versão nova chega na hora); só guarda resposta boa
+  const req = e.request.mode === "navigate" ? new Request(e.request, { cache: "no-cache" }) : e.request;
+  e.respondWith(fetch(req).then((r) => {
+    if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
+    return r.ok ? r : caches.match(e.request).then((m) => m || r);
   }).catch(() => caches.match(e.request)));
 });
 
