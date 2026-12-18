@@ -407,7 +407,7 @@ function lojaDemo(){
   const junta = (d, c) => ({...c, pacientes: d.pacientes.find(p => p.id===c.paciente_id) || null});
   const lista = (nome) => ({
     async ler(){ return (ler()[nome]||[]).slice().sort((a,b)=>String(a.criado_em).localeCompare(String(b.criado_em))); },
-    async salvar(x){ const d=ler(); d[nome] ||= []; x.id ||= uid(); x.criado_em ||= new Date().toISOString(); const i=d[nome].findIndex(y=>y.id===x.id);
+    async salvar(x){ const d=ler(); d[nome] ||= []; x.id ||= uid(); const i=d[nome].findIndex(y=>y.id===x.id); if (i<0) x.criado_em ||= new Date().toISOString();
       i>=0? d[nome][i]={...d[nome][i],...x} : d[nome].push(x); gravar(d); return x; },
     async apagar(id){ const d=ler(); d[nome]=(d[nome]||[]).filter(x=>x.id!==id); gravar(d); },
   });
@@ -1441,7 +1441,7 @@ const TXT_URG = "Se for uma situação de urgência, procure agora o pronto-soco
 const TXT_PERG = () => "Para o Dr. Walmir avaliar o pedido de receita, responda por favor:\n" + TRIAGEM.map((q,i)=>`${i+1}. ${q}`).join("\n");
 const dataBR = (iso) => iso ? iso.split("-").reverse().join("/") : "";
 // Dias úteis: pula sábado, domingo e feriados da agenda.
-function somaDiasUteis(iso, n){ let d=iso; while (n>0){ d=somaDias(d,1); const s=dataHora(d,"12:00").getDay(); if (s!==0 && s!==6 && !feriado(d)) n--; } return d; }
+function somaDiasUteis(iso, n){ let d=iso; while (n>0){ d=somaDias(d,1); const s=diaSemana(d); if (s!==0 && s!==6 && !feriado(d)) n--; } return d; }
 const pacDoNome = (nome) => cachePac.find(x => x.nome.trim().toLowerCase()===String(nome||"").trim().toLowerCase()) || null;
 let cachePed = [];
 const urgAbertas = () => cachePed.filter(x => x.urgencia && !x.urgencia_ciente_em);
@@ -1452,16 +1452,17 @@ function regraPedido(p, tipo, mudou){
   const r = p ? resumoPaciente(p) : { ultima:null, dias:null };
   const ult = r.ultima ? `Última consulta: ${dataBR(r.ultima)} (há ${r.dias} dias).` : "Sem consulta registrada.";
   if (tipo==="receita"){
-    if (r.dias===null || r.dias>90) return { situacao:"consulta", ult, aviso:"Mais de 90 dias desde a última consulta: oferecer consulta antes de renovar.",
+    if (r.ultima===null || r.dias>90) return { situacao:"consulta", ult, aviso:"Mais de 90 dias desde a última consulta: oferecer consulta antes de renovar.",
       resposta:"Para renovar a receita, o Dr. Walmir precisa ver o senhor/a senhora em consulta, porque a última foi há mais de 90 dias. Posso ver um horário?" };
     return { situacao:"medico", ult, triagem:true, aviso:"Até 90 dias: mande as perguntas ao paciente, anote as respostas e o pedido vai ao Dr. Walmir decidir.",
       resposta:TXT_PERG() };
   }
   if (tipo==="relatorio"){
-    if (r.dias===null || r.dias>182) return { situacao:"consulta", ult, aviso:"Mais de 6 meses desde a última consulta: precisa de nova consulta antes do relatório.",
+    const lim6 = new Date(); lim6.setMonth(lim6.getMonth()-6);
+    if (!r.ultima || r.ultima < partes(lim6).iso) return { situacao:"consulta", ult, aviso:"Mais de 6 meses desde a última consulta: precisa de nova consulta antes do relatório.",
       resposta:"Para fazer o relatório, o Dr. Walmir precisa de uma nova consulta, porque a última foi há mais de 6 meses. Posso ver um horário?" };
     const prazo = somaDiasUteis(hojeISO(), 20);
-    return { situacao:"medico", ult, prazo, relat:true,
+    return { situacao:"medico", ult, prazo: mudou ? null : prazo, relat:true,
       aviso: mudou ? "Houve mudança do quadro: o Dr. Walmir decide se precisa de nova consulta." : `Prazo de entrega: 20 dias úteis (${dataBR(prazo)}).` + (r.dias>31 ? " Entre 1 e 6 meses da consulta: o Dr. Walmir decide." : ""),
       resposta: mudou ? "Recebemos o pedido do relatório. Como houve mudança desde a última consulta, o Dr. Walmir vai avaliar se precisa de uma nova consulta e eu retorno." :
         `Recebemos o pedido do relatório. O prazo de entrega é de até 20 dias úteis, até ${dataBR(prazo)}. Aviso quando estiver pronto.` };
@@ -1486,12 +1487,14 @@ function formPedido(){
     <div id="qUrgTxt" class="aviso erro oculto"><b>Responda já ao paciente com este texto:</b><p id="qUrgP"></p><button class="bt peq" id="qUrgCop">Copiar texto</button></div>
     <div id="qRegra"></div>
     <div class="botoes"><button class="bt" id="qCanc">Cancelar</button><button class="bt pri" id="qOk">Salvar pedido</button></div>`, (f, fechar) => {
-    let regra = null, triMem = [];
+    let regra = null, triMem = [], respMem = null, respBase = null;
     $("#qUrgP",f).textContent = TXT_URG;
     const atualiza = () => {
       const p = pacDoNome($("#qNome",f).value), tipo = $("#qTipo",f).value, mudou = $("#qMud",f)?.checked || false;
       if (f.querySelector("[data-tri]")) triMem = [...f.querySelectorAll("[data-tri]")].map(t=>t.value);
-      regra = regraPedido(p, tipo, mudou);
+      respMem = $("#qResp",f) ? $("#qResp",f).value : null;
+      const base = regraPedido(p, tipo, mudou);
+      regra = (respMem !== null && respBase === base.resposta) ? { ...base, resposta: respMem } : base; respBase = base.resposta;
       $("#qUrgTxt",f).classList.toggle("oculto", !$("#qUrg",f).checked);
       $("#qRegra",f).innerHTML = `<div class="aviso">${!p && $("#qNome",f).value.trim() ? "Paciente sem cadastro. " : ""}${esc(regra.ult)}<br><b>${esc(regra.aviso)}</b></div>
         ${regra.relat ? `<label class="marca"><input type="checkbox" id="qMud" ${mudou?"checked":""}> O paciente contou mudança do quadro desde a última consulta</label>` : ""}
@@ -1522,6 +1525,7 @@ function formPedido(){
 }
 
 function verPedido(x){
+  if (!x) return desenhar();
   const p = x.paciente_id ? cachePac.find(y=>y.id===x.paciente_id) : null;
   const r = p ? resumoPaciente(p) : null;
   abrirModal(`<h2>${esc(TIPOS_PED[x.tipo]||x.tipo)}: ${esc(x.paciente_nome)}</h2>
@@ -1536,10 +1540,10 @@ function verPedido(x){
     <div class="botoes"><button class="bt perigo" id="vApagar">Apagar</button>${x.situacao==="consulta" ? `<button class="bt" id="vMarcar">Marcar consulta</button>` : ""}<button class="bt" id="vFechar">Fechar</button><button class="bt pri" id="vOk">Salvar</button></div>`, (f, fechar) => {
     let sit = x.situacao;
     f.querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { sit=b.dataset.sit; f.querySelectorAll("[data-sit]").forEach(y=>y.classList.toggle("ativo", y===b)); });
-    if ($("#vCiente",f)) $("#vCiente",f).onclick = async () => { await salvarPedido({ id:x.id, urgencia_ciente_em:new Date().toISOString() }); fechar(); desenhar(); };
+    if ($("#vCiente",f)) $("#vCiente",f).onclick = async () => { try { await salvarPedido({ id:x.id, urgencia_ciente_em:new Date().toISOString() }); fechar(); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } };
     if ($("#vMarcar",f)) $("#vMarcar",f).onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:x.paciente_nome, tipo: p ? sugereTipo(p) : "primeira" });
     $("#vFechar",f).onclick = fechar;
-    $("#vApagar",f).onclick = async () => { if (!confirm("Apagar este pedido?")) return; await loja.apagarPedido(x.id); cachePed = cachePed.filter(y=>y.id!==x.id); fechar(); desenhar(); };
+    $("#vApagar",f).onclick = async () => { if (!confirm("Apagar este pedido?")) return; try { await loja.apagarPedido(x.id); cachePed = cachePed.filter(y=>y.id!==x.id); fechar(); desenhar(); } catch(e){ toast("Não apagou: "+e.message, 6000); } };
     $("#vOk",f).onclick = async () => { try { await salvarPedido({ id:x.id, situacao:sit, decisao:$("#vDec",f).value.trim()||null }); fechar(); desenhar(); } catch(e){ toast("Não salvou: "+e.message, 6000); } };
   });
 }
@@ -1573,7 +1577,7 @@ function avisoUrgencia(){
     <span class="mini">(${new Date(x.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})})</span>
     <button class="bt peq" data-uabrir="${x.id}">Abrir</button><button class="bt peq" data-uciente="${x.id}">Ciente</button></div>`).join("");
   fx.querySelectorAll("[data-uabrir]").forEach(b => b.onclick = () => verPedido(cachePed.find(x=>x.id===b.dataset.uabrir)));
-  fx.querySelectorAll("[data-uciente]").forEach(b => b.onclick = async () => { await salvarPedido({ id:b.dataset.uciente, urgencia_ciente_em:new Date().toISOString() }); desenhar(); });
+  fx.querySelectorAll("[data-uciente]").forEach(b => b.onclick = async () => { try { await salvarPedido({ id:b.dataset.uciente, urgencia_ciente_em:new Date().toISOString() }); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } });
   const novas = l.filter(x => !urgVistas.has(x.id));
   if (!novas.length) return;
   novas.forEach(x => urgVistas.add(x.id));
