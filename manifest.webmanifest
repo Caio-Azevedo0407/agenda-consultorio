@@ -1,12 +1,33 @@
 {
+  "id": "./",
   "name": "Agenda do Consultório",
   "short_name": "Agenda",
+  "description": "Agenda do consultório: consultas, pacientes e pendências.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f4ef",
+  "orientation": "portrait",
+  "background_color": "#145555",
   "theme_color": "#1f5f5b",
   "lang": "pt-BR",
   "icons": [
-    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
