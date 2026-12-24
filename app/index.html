@@ -8,6 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-180.png">
+<!-- Barreira extra: a página só conversa com o próprio site, o servidor da agenda e a biblioteca do Supabase (24/12/2026). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://gedfedhsdpcftvqtyzmq.supabase.co wss://gedfedhsdpcftvqtyzmq.supabase.co; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script src="config.js"></script>
 <style>
 /* Visual 3 (18/12/2026): sistema de clínica, plano e sóbrio. Sem degradê, sem brilho, sem emoji. */
@@ -335,6 +337,7 @@ const FUSO = "America/Sao_Paulo";
 // Duração e expediente vêm da tabela config (Ajustes); config.js é só o valor inicial.
 let DUR = 90, DUR_C = CFG.duracaoPadrao || 30, DUR_R = 30;   // 1ª vez, consulta, retorno (consulta 30 min: dono, 18/12/2026)
 let EXPED = CFG.expediente || [["08:00","12:00"],["13:00","19:00"]];
+let FER_EXTRAS = [];   // config.feriados_extras: "MM-DD" (todo ano) ou "AAAA-MM-DD"; o servidor usa a mesma lista no prazo do relatório
 let VAL_P = 1000, VAL_C = 800;   // 1ª vez e demais consultas, em R$ (Dr. Walmir, 18/12/2026); retorno sem cobrança
 const durTipo = (t) => t==="retorno" ? DUR_R : t==="consulta" ? DUR_C : DUR;
 function aplicarConfig(c){
@@ -342,6 +345,7 @@ function aplicarConfig(c){
   const n = (v) => { const x = Number(v); return x>=10 && x<=240 ? x : null; };
   DUR = n(c.duracao_primeira) || DUR; DUR_C = n(c.duracao_consulta) || n(c.duracao_padrao) || DUR_C; DUR_R = n(c.duracao_retorno) || DUR_R;
   const v = (x) => { const y = Number(x); return y>=0 && y<=100000 ? y : null; };
+  FER_EXTRAS = String(c.feriados_extras || "").split(",").map(t=>t.trim()).filter(Boolean);
   VAL_P = v(c.valor_primeira) ?? VAL_P; VAL_C = v(c.valor_consulta) ?? VAL_C;
   if (c.expediente && /^\d\d:\d\d-\d\d:\d\d(,\d\d:\d\d-\d\d:\d\d)?$/.test(c.expediente)) EXPED = c.expediente.split(",").map(f=>f.split("-"));
 }
@@ -364,6 +368,10 @@ function partes(d){
 const hojeISO = () => partes(new Date()).iso;
 const dataHora = (iso, hhmm) => new Date(`${iso}T${hhmm}:00-03:00`);
 function somaDias(iso, n){ const d = dataHora(iso,"12:00"); d.setUTCDate(d.getUTCDate()+n); return partes(d).iso; }
+// n meses antes, sem passar do fim do mês (31/08 menos 6 = 28/02). Igual ao menosMeses do servidor.
+function menosMeses(iso, n){ const [a,m,d] = iso.split("-").map(Number); const t = new Date(Date.UTC(a, m-1-n, 1));
+  const ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth()+1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,"0")}-${String(Math.min(d,ult)).padStart(2,"0")}`; }
 function diaSemana(iso){ return dataHora(iso,"12:00").getUTCDay(); }
 function nomeDia(iso){ const p = partes(dataHora(iso,"12:00")); return `${p.semana}, ${p.br}`; }
 // Feriados nacionais fixos, Sexta-feira Santa e 9 de julho (SP). Os municipais ficam na config do servidor.
@@ -373,6 +381,7 @@ function pascoa(ano){ const a=ano%19,b=Math.floor(ano/100),c=ano%100,d=Math.floo
 const FERIADOS_FIXOS = {"01-01":"Confraternização Universal","04-21":"Tiradentes","05-01":"Dia do Trabalho","07-09":"Revolução Constitucionalista (SP)",
   "09-07":"Independência","10-12":"Nossa Senhora Aparecida","11-02":"Finados","11-15":"Proclamação da República","11-20":"Consciência Negra","12-25":"Natal"};
 function feriado(iso){ if (FERIADOS_FIXOS[iso.slice(5)]) return FERIADOS_FIXOS[iso.slice(5)];
+  if (FER_EXTRAS.includes(iso) || FER_EXTRAS.includes(iso.slice(5))) return "Feriado municipal ou recesso";
   return iso===somaDias(pascoa(Number(iso.slice(0,4))),-2) ? "Sexta-feira Santa" : null; }
 function minutos(hhmm){ const [h,m]=hhmm.split(":").map(Number); return h*60+m; }
 function hhmm(min){ return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); }
@@ -435,6 +444,7 @@ function lojaDemo(){
     espera: esp.ler, salvarEspera: esp.salvar, apagarEspera: esp.apagar,
     notas: nts.ler, salvarNota: nts.salvar, apagarNota: nts.apagar,
     pedidos: ped.ler, salvarPedido: ped.salvar, apagarPedido: ped.apagar,
+    async pedidosDo(id){ return (ler().pedidos||[]).filter(x=>x.paciente_id===id).reverse(); }, async historicoConsulta(){ return []; },
     async salvarAparelho(){}, async testarAviso(){ throw new Error("demo"); },
     async testesIA(){ return []; }, async aparelhoTestes(){ return false; },
     async responderWA(id, texto, situacao){ const d=ler(); const x=(d.pedidos||[]).find(y=>y.id===id); if (!x) throw new Error("pedido não encontrado");
@@ -452,7 +462,7 @@ async function lojaSupabase(){
   const ok = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
   // O Supabase devolve no máximo 1.000 linhas por consulta: lê em páginas.
   const tabela = (t, salvar, apagar) => ({
-    [t]: async () => ok(await sb.from(t).select("*").order("criado_em")),
+    [t]: async () => todas(() => sb.from(t).select("*").order("criado_em").order("id")),
     [salvar]: async (x) => { const y={...x}; if (y.id){ const id=y.id; delete y.id; return ok(await sb.from(t).update(y).eq("id",id).select().single()); }
       return ok(await sb.from(t).insert(y).select().single()); },
     [apagar]: async (id) => { ok(await sb.from(t).delete().eq("id",id)); },
@@ -477,7 +487,7 @@ async function lojaSupabase(){
       if (paraId) for (const t of ["consultas","espera","pedidos"]) ok(await sb.from(t).update({ paciente_id:paraId }).eq("paciente_id", id));
       ok(await sb.from("pacientes").delete().eq("id", id)); },
     async falhas(){ const desde = new Date(Date.now()-30*864e5).toISOString();
-      const ms = ok(await sb.from("mensagens").select("consulta_id, situacao, erro, criado_em").not("consulta_id","is",null).gte("criado_em",desde).order("criado_em"));
+      const ms = await todas(() => sb.from("mensagens").select("consulta_id, situacao, erro, criado_em").not("consulta_id","is",null).gte("criado_em",desde).order("criado_em").order("id"));
       const ult = new Map(); for (const m of ms) ult.set(m.consulta_id, m);
       return [...ult.values()].filter(m => m.situacao==="falhou"); },
     async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
@@ -485,11 +495,17 @@ async function lojaSupabase(){
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
     async apagarBloqueio(id){ ok(await sb.from("bloqueios").delete().eq("id",id)); },
-    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente","valor_primeira","valor_consulta","vapid_publica"])).map(c=>[c.chave,c.valor])); },
+    async config(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["duracao_primeira","duracao_consulta","duracao_retorno","duracao_padrao","expediente","valor_primeira","valor_consulta","vapid_publica","feriados_extras"])).map(c=>[c.chave,c.valor])); },
     async salvarConfig(m){ ok(await sb.from("config").upsert(Object.entries(m).map(([chave,valor])=>({chave, valor:String(valor)})))); },
     ...tabela("espera", "salvarEspera", "apagarEspera"),
     ...tabela("notas", "salvarNota", "apagarNota"),
     ...tabela("pedidos", "salvarPedido", "apagarPedido"),
+    // Tela: abertos e concluídos dos últimos 30 dias (a lista só mostra esses). O arquivo de backup leva todos (todosPedidos).
+    async pedidos(){ return todas(() => sb.from("pedidos").select("*").or(`situacao.not.in.(entregue,recusado),and(urgencia.is.true,urgencia_ciente_em.is.null),atualizado_em.gte."${new Date(Date.now()-31*864e5).toISOString()}"`).order("criado_em").order("id")); },
+    async todosPedidos(){ return todas(() => sb.from("pedidos").select("*").order("criado_em").order("id")); },
+    async pedidosDo(id){ return todas(() => sb.from("pedidos").select("*").eq("paciente_id", id).order("criado_em",{ascending:false}).order("id")); },
+    async historicoConsulta(id){ return ok(await sb.from("consultas_historico").select("*").eq("consulta_id", id).order("em")); },
+    async sairAparelho(endpoint){ ok(await sb.from("push_aparelhos").delete().eq("endpoint", endpoint)); },
     async salvarAparelho(a){ ok(await sb.from("push_aparelhos").upsert(a, { onConflict:"endpoint" })); },
     async testesIA(){ return ok(await sb.from("teste_rodadas").select("id,inicio,motivo,situacao,nota,nota_max,relatorio").order("id",{ascending:false}).limit(5)) || []; },
     async aparelhoTestes(endpoint, v){
@@ -499,7 +515,7 @@ async function lojaSupabase(){
     async responderWA(pedido_id, texto, situacao){ const r = await sb.functions.invoke("responder", { body:{ pedido_id, texto, situacao } });
       if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).erro || m; } catch {} throw new Error(m); } return r.data; },
     async historico(){ return todas(() => sb.from("consultas").select("id,paciente_id,paciente_nome,inicio,status,tipo,duracao_min,pago").order("inicio").order("id")); },
-    async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios(), espera: await this.espera().catch(()=>[]), notas: await this.notas().catch(()=>[]), pedidos: await this.pedidos().catch(()=>[]) }; },
+    async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios(), espera: await this.espera(), notas: await this.notas(), pedidos: await this.todosPedidos() }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
       .on("postgres_changes",{event:"*",schema:"public",table:"bloqueios"},f)
       .on("postgres_changes",{event:"*",schema:"public",table:"pacientes"},f)
@@ -540,14 +556,16 @@ function regraTipo(p, antesDe=null, ignorar=null){
   const cs = cacheHist.filter(c => c.paciente_id===p.id && c.id!==ignorar && c.status!=="cancelada" && (!antesDe || new Date(c.inicio) < antesDe));
   const ult = cs.at(-1), feitas = cs.filter(feita);
   const ultData = [feitas.length ? partes(new Date(feitas.at(-1).inicio)).iso : null, p.ultima_consulta_antes].filter(Boolean).sort().at(-1) || null;
-  const lim = new Date(antesDe || Date.now()); lim.setMonth(lim.getMonth()-6);
-  if (ultData && ultData < partes(lim).iso) return { tipo:"primeira", motivo:"Última consulta há mais de 6 meses: conta como 1ª vez." };
+  if (ultData && ultData < menosMeses(partes(antesDe || new Date()).iso, 6)) return { tipo:"primeira", motivo:"Última consulta há mais de 6 meses: conta como 1ª vez." };
   if (ult?.status==="faltou") return { tipo: ult.tipo==="primeira" ? "primeira" : "consulta", cobra1:true, motivo:"Faltou na última: valor de 1ª vez." };
   if (ult?.tipo==="primeira") return { tipo:"retorno", motivo:"Retorno da 1ª consulta (sem cobrança)." };
   if (feitas.length || p.ultima_consulta_antes || (p.data_ficha && p.data_ficha < hojeISO())) return { tipo:"consulta", motivo:"Sugerido: já consultou antes." };
   return { tipo:"primeira", motivo:"Sugerido: nenhuma consulta anterior registrada." };
 }
 function sugereTipo(p){ return regraTipo(p).tipo; }
+// Cadastro pelo nome digitado. Homônimos: vale o já escolhido (id); sem ele, null (nunca o primeiro da lista).
+const iguaisNome = (nome) => { const n = semAcento(nome); return n ? cachePac.filter(x => semAcento(x.nome)===n) : []; };
+const pacPorNome = (nome, id) => { const l = iguaisNome(nome); return (l.length > 1 ? l.find(x => x.id===id) : l[0]) || null; };
 const valorPadrao = (tipo, regra) => tipo==="retorno" ? 0 : (tipo==="primeira" || regra?.cobra1) ? VAL_P : VAL_C;
 const reais = (v) => "R$ " + Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2, maximumFractionDigits:2});
 function tempo(dias){
@@ -629,7 +647,9 @@ function toast(msg, ms=3200){ const t=document.createElement("div"); t.className
 function abrirModal(html, aoMontar, fixo=false){
   const f = document.createElement("div"); f.className="fundo-modal";
   f.innerHTML = `<div class="modal" role="dialog">${html}</div>`;
-  if (!fixo) f.addEventListener("click", e => { if (e.target===f) f.remove(); });
+  // só fecha se o clique começou E terminou fora: selecionar texto e soltar fora não perde o que foi digitado
+  let forai = false; f.addEventListener("pointerdown", e => { forai = e.target===f; });
+  if (!fixo) f.addEventListener("click", e => { if (e.target===f && forai) f.remove(); });
   $("#modais").append(f); aoMontar?.(f, () => f.remove()); return f;
 }
 
@@ -645,7 +665,7 @@ async function desenhar(){ try { await desenharTudo(); }
   catch(e){ if (Date.now()-avisouRede > 60000){ avisouRede = Date.now(); toast("Sem conexão com o servidor. A tela pode estar desatualizada.", 6000); } console.error(e); } }
 async function desenharTudo(){
   cachePac = await loja.pacientes();
-  cacheBloq = await loja.bloqueios().catch(()=>[]);
+  cacheBloq = await loja.bloqueios().catch(()=>cacheBloq);
   cacheHist = await loja.historico().catch(()=>cacheHist);
   cacheEspera = await loja.espera().catch(()=>cacheEspera);
   cacheNotas = await loja.notas().catch(()=>cacheNotas);
@@ -881,7 +901,7 @@ function telaLivres(tipoIni, esperaId, nomeIni, esperaPac){
           <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${hs.map(h=>`<button class="bt peq" data-l="${d}|${h}">${h}</button>`).join("")}</div></div>`).join("")
         : `<p class="mini">Nenhum horário livre nos 60 dias a partir dessa data.</p>`;
       $("#lRes",f).querySelectorAll("[data-l]").forEach(b => b.onclick = () => { const [d,h]=b.dataset.l.split("|"); fechar();
-        formConsulta({ data:d, hora:h, tipo, esperaId, esperaPac, paciente_nome:nomeIni||"" }); });
+        formConsulta({ data:d, hora:h, tipo, esperaId, esperaPac, paciente_id:esperaPac||null, paciente_nome:nomeIni||"" }); });
     };
     f.querySelectorAll("select,input").forEach(i => i.onchange = buscar); buscar();
   });
@@ -902,7 +922,7 @@ function telaEspera(){
     <div class="campo"><label>Observação</label><input id="eObs"></div>
     <div class="botoes"><button class="bt" id="eFechar">Fechar</button><button class="bt pri" id="eOk">Incluir</button></div>`, (f, fechar) => {
     $("#eFechar",f).onclick = fechar;
-    $("#eNome",f).oninput = () => { const ex=cachePac.find(x=>semAcento(x.nome)===semAcento($("#eNome",f).value));
+    $("#eNome",f).oninput = () => { const ex=pacPorNome($("#eNome",f).value);
       if (ex){ if (ex.telefone) $("#eTel",f).value=fmtTel(ex.telefone); $("#eTipo",f).value=sugereTipo(ex); } };
     const ligar = () => {
       $("#eLista",f).querySelectorAll("[data-tira]").forEach(b => b.onclick = async () => { if (!confirm("Tirar da lista de espera?")) return;
@@ -914,7 +934,7 @@ function telaEspera(){
     ligar();
     $("#eOk",f).onclick = async () => {
       const nome = $("#eNome",f).value.trim(); if (!nome) return toast("Falta o nome.");
-      const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(nome));
+      const ex = pacPorNome(nome);
       const eTel = telParaBanco($("#eTel",f).value);
       if (!telOk(eTel)) return toast("Telefone incompleto. Confira o DDD e o número.", 5000);
       try { await loja.salvarEspera({ paciente_id:ex?.id||null, nome, telefone:eTel||null, tipo:$("#eTipo",f).value||null,
@@ -1097,8 +1117,6 @@ async function desenharPendencias(){
     else if (falhas.some(f=>f.consulta_id===c.id)) motivo = "Lembrete não entregue";
     if (motivo) pend.push({c, motivo});
   }
-  $("#contPend").textContent = pend.length; $("#contPend").classList.toggle("oculto", !pend.length);
-  if (abaAtual!=="pendencias") return;
   // Saúde do servidor: lembretes, backup e cópia no Drive
   const est = await loja.estado().catch(()=>null); const alertas = [];
   if (est){
@@ -1110,6 +1128,10 @@ async function desenharPendencias(){
     if (hrs(quando(est.ultimo_backup)) > 36) alertas.push("O backup diário está atrasado. Avise o Caio.");
     else if (est.ultimo_backup && /drive=erro/.test(est.ultimo_backup)) alertas.push("A cópia do backup no Google Drive não está saindo. Avise o Caio.");
   }
+  // os alertas entram no número da aba: antes só apareciam para quem abrisse Pendências
+  const nP = pend.length + alertas.length;
+  $("#contPend").textContent = nP; $("#contPend").classList.toggle("oculto", !nP);
+  if (abaAtual!=="pendencias") return;
   $("#listaPend").innerHTML = alertas.map(a=>`<div class="aviso">${esc(a)}</div>`).join("") + pend.map(({c,motivo}) => { const p=partes(new Date(c.inicio));
     return `<div class="cartao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <div><b>${esc(c.pacientes?.nome||c.paciente_nome)}</b><br><span class="mini">${p.semana}, ${p.dm} às ${horaBonita(p.hora)}</span></div>
@@ -1176,39 +1198,42 @@ async function formConsulta(c){
       <select id="fForma" class="bt peq"><option value="">forma de pagamento</option>${Object.entries(FORMAS).map(([k,v])=>`<option value="${k}" ${k===c.forma_pagamento?"selected":""}>${v}</option>`).join("")}</select></div>
     <div class="campo"><label>Observação</label><input id="fObs" value="${esc(c.observacao||"")}"></div>
     ${c.resposta?`<p class="mini">Resposta do paciente: “${esc(c.resposta)}”</p>`:""}
+    <div id="fHist"></div>
     <div class="botoes">${novo?"":`<button class="bt perigo" id="fApagar">Apagar</button>`}
       <button class="bt" id="fFechar">Fechar</button><button class="bt pri" id="fSalvar">Salvar</button></div>`,
   (f, fechar) => {
-    const vinc = () => { const n=$("#fNome",f).value; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento(n));
-      $("#fVinc",f).textContent = !n ? "" : ex ? `Cadastrado${ex.telefone?" · "+fmtTel(ex.telefone):" · sem telefone"}` : "Sem cadastro"; };
+    const vinc = () => { const n=$("#fNome",f).value; const ex = pacPorNome(n, c.paciente_id);
+      $("#fVinc",f).textContent = !n ? "" : ex ? `Cadastrado${ex.telefone?" · "+fmtTel(ex.telefone):" · sem telefone"}` : iguaisNome(n).length>1 ? "Há mais de um cadastro com esse nome" : "Sem cadastro"; };
     // duração acompanha o tipo enquanto a secretária não mudar à mão
     let durMexida = !novo;
     $("#fDur",f).oninput = () => { durMexida = true; };
     // valor acompanha o tipo e a regra (falta sem aviso, 6 meses) enquanto a secretária não mudar à mão
     let valorMexido = c.valor != null;
     $("#fValor",f).oninput = () => { valorMexido = true; };
-    const regraAtual = () => regraTipo(cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value)), novo ? null : new Date(c.inicio), c.id||null);
+    const regraAtual = () => regraTipo(pacPorNome($("#fNome",f).value, c.paciente_id), novo ? null : new Date(c.inicio), c.id||null);
     const ajustaDur = () => { if (!durMexida) $("#fDur",f).value = durTipo($("#fTipo",f).value);
       const ret = $("#fTipo",f).value==="retorno"; $("#fSemCobr",f).style.display = ret?"":"none"; f.querySelector(".pgto").style.display = ret?"none":"";
       if (!valorMexido) $("#fValor",f).value = valorPadrao($("#fTipo",f).value, regraAtual()); };
     // tipo sugerido pelo histórico enquanto a secretária não escolher à mão
     let tipoMexido = !novo || !!c.tipo;
     $("#fTipo",f).onchange = () => { tipoMexido = true; $("#fTipoDica",f).textContent=""; ajustaDur(); };
-    const sugere = () => { if (tipoMexido) return; const ex = cachePac.find(x=>semAcento(x.nome)===semAcento($("#fNome",f).value));
+    const sugere = () => { if (tipoMexido) return; const ex = pacPorNome($("#fNome",f).value, c.paciente_id);
       const r = regraTipo(ex); $("#fTipo",f).value = r.tipo; ajustaDur(); $("#fTipoDica",f).textContent = r.motivo; };
     $("#fNome",f).oninput = () => { vinc(); sugere(); ajustaDur(); }; vinc(); sugere(); ajustaDur();
     f.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st = b.dataset.st; f.querySelectorAll("[data-st]").forEach(x=>x.classList.toggle("sel", x===b)); });
     $("#fForma",f).onchange = () => { if ($("#fForma",f).value) $("#fPago",f).checked = true; };
     $("#fFechar",f).onclick = fechar;
+    if (!novo) loja.historicoConsulta(c.id).then(hs => { if (!hs?.length) return; const q = (v) => { const x=partes(new Date(v)); return `${x.br} ${horaBonita(x.hora)}`; };
+      const txt = (h) => h.acao==="marcada" ? `marcada para ${q(h.para_inicio)}` : h.acao==="remarcada" ? `remarcada de ${q(h.de_inicio)} para ${q(h.para_inicio)}` : `${STATUS[h.de_status]||h.de_status} → ${STATUS[h.para_status]||h.para_status}`;
+      $("#fHist",f).innerHTML = `<details class="mini" style="margin:0 0 8px"><summary>Histórico (${hs.length})</summary><ul style="margin:4px 0 0;padding-left:18px">${hs.map(h=>`<li>${q(h.em)}: ${esc(txt(h))}${h.origem==="paciente"?" (pelo paciente)":""}</li>`).join("")}</ul></details>`; }).catch(()=>{});
     if (!novo) $("#fApagar",f).onclick = async () => { if (!confirm("Apagar esta consulta? Para guardar o registro, prefira a situação Cancelada.")) return;
       try { await loja.apagarConsulta(c.id); } catch(e){ return toast("Não consegui apagar: "+e.message, 5000); } fechar(); desenhar(); };
     $("#fSalvar",f).onclick = async () => {
       const nome = $("#fNome",f).value.trim(); if (!nome) return toast("Falta o nome do paciente.");
       if (!$("#fData",f).value || !$("#fHora",f).value) return toast("Falta o dia ou a hora.");
       // Homônimos: mantém o cadastro já ligado; sem ele, fica sem cadastro e a escolha é feita em Pendências.
-      const iguais = cachePac.filter(x=>semAcento(x.nome)===semAcento(nome));
-      const ex = iguais.length > 1 ? iguais.find(x=>x.id===c.paciente_id) : iguais[0];
-      if (iguais.length > 1 && !ex) toast("Há mais de um cadastro com esse nome. Escolha qual em Pendências.", 6000);
+      const ex = pacPorNome(nome, c.paciente_id);
+      if (iguaisNome(nome).length > 1 && !ex) toast("Há mais de um cadastro com esse nome. Escolha qual em Pendências.", 6000);
       const ini = dataHora($("#fData",f).value, $("#fHora",f).value), dur = Number($("#fDur",f).value)||DUR_C;
       if (st!=="cancelada"){
         const conflito = await ocupado(ini, c.id, dur);
@@ -1221,15 +1246,19 @@ async function formConsulta(c){
       if ((novo || mudouData) && st!=="cancelada" && !noExpediente($("#fHora",f).value, dur)
         && !confirm(`${horaBonita($("#fHora",f).value)} a ${horaBonita(hhmm(minutos($("#fHora",f).value)+dur))} fica fora do horário de atendimento. Marcar assim mesmo?`)) return;
       // mudou dia/hora: lembretes saem de novo e a confirmação antiga não vale
-      const status = mudouData ? statusAoMudar(st, ini) : st;
+      // trocou o paciente: lembretes e confirmação eram da outra pessoa
+      const trocouPac = !novo && !!c.paciente_id && (ex?.id||null)!==c.paciente_id;
+      const status = mudouData ? statusAoMudar(st, ini) : trocouPac && st==="confirmada" && c.status==="confirmada" ? "agendada" : st;
       const bt = $("#fSalvar",f); bt.disabled = true;
       try {
         await loja.salvarConsulta({ ...(novo?{}:{id:c.id}), paciente_nome:nome, paciente_id: ex?.id || null,
-          inicio: ini.toISOString(), duracao_min:dur, status, tipo: $("#fTipo",f).value || null,
+          inicio: ini.toISOString(), duracao_min:dur, tipo: $("#fTipo",f).value || null,
+          // situação só vai se mudou aqui: com a tela aberta, o paciente pode ter respondido "Preciso remarcar"
+          ...(novo || status!==c.status ? { status } : {}),
           valor: $("#fTipo",f).value==="retorno" ? 0 : ($("#fValor",f).value==="" ? null : Number($("#fValor",f).value)),
           pago: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked, forma_pagamento: $("#fTipo",f).value!=="retorno" && $("#fPago",f).checked ? ($("#fForma",f).value || null) : null,
           observacao:$("#fObs",f).value || null, origem: c.origem || "manual",
-          ...(mudouData ? zeraAvisos : {}) });
+          ...(mudouData || trocouPac ? zeraAvisos : {}) });
         // sai da lista de espera só se marcou a mesma pessoa
         if (c.esperaId && ((c.esperaPac && ex?.id===c.esperaPac) || semAcento(nome)===semAcento(c.paciente_nome||""))) await loja.apagarEspera(c.esperaId).catch(()=>{});
       } catch(e){ bt.disabled = false; return toast("Não consegui salvar: "+e.message, 5000); }
@@ -1267,7 +1296,7 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
       <div><span>Consultas feitas (na agenda)</span><b>${r.feitas.length}${r.feitas.length?` · ${r.feitas.filter(c=>c.tipo==="retorno").length} retorno(s)`:""}</b></div>
       <div><span>Faltas</span><b>${r.faltas}</b></div></div>
       ${r.cs.length?`<ul>${r.cs.slice().reverse().map(c=>{const x=partes(new Date(c.inicio)); return `<li><span>${x.br} ${horaBonita(x.hora)}</span><span>${c.tipo?TIPOS[c.tipo]:"—"} · ${new Date(c.inicio)<new Date() && ABERTA.includes(c.status) && c.status!=="remarcar" ? "Concluída" : (STATUS[c.status]||c.status)}</span></li>`;}).join("")}</ul>`:""}
-      <div class="botoes" style="justify-content:flex-start;margin-top:8px"><button class="bt pri peq" id="pMarcar">+ Marcar ${sugereTipo(p)==="retorno"?"retorno":"consulta"}</button></div></div>`;
+      <div class="botoes" style="justify-content:flex-start;margin-top:8px"><button class="bt pri peq" id="pMarcar">+ Marcar ${sugereTipo(p)==="retorno"?"retorno":"consulta"}</button></div><div id="pPeds"></div></div>`;
   abrirModal(`<h2>${p.id?esc(p.nome):"Novo paciente"}</h2>
     ${aviso?`<div class="aviso">${aviso}</div>`:""}${hist}
     ${CAMPOS.map(([k,rot,tipo]) => `<div class="campo ${duvidosos.includes(k)?"duvida":""}"><label>${rot}${duvidosos.includes(k)?" (conferir)":""}</label>
@@ -1297,13 +1326,20 @@ function formPaciente(p = {}, duvidosos = [], aviso = ""){
             .map(([t,n])=>[telParaBanco(t),n]).filter(([t],i,a)=>t && a.findIndex(([u])=>u===t)===i).slice(0,2);
           const [t1,t2] = [nums[0]||[null,null], nums[1]||[null,null]];
           if (t1[0]!==dup.telefone || t2[0]!==(dup.telefone2||null)) Object.assign(completa, { telefone:t1[0], contato_nome:t1[1]||null, telefone2:t2[0], contato_nome2:t2[1]||null });
+          // quem pediu para não receber WhatsApp continua sem receber no cadastro que fica
+          if (p.sem_whatsapp && !dup.sem_whatsapp) completa.sem_whatsapp = true;
+          if (p.lembrete_tel2===false && dup.lembrete_tel2!==false) completa.lembrete_tel2 = false;
           if (Object.keys(completa).length > 1) await loja.salvarPaciente(completa);
         }
         await loja.excluirPaciente(p.id, dup?.id || null);
         fechar(); toast(dup ? "Cadastro duplicado excluído; ficou o outro." : "Paciente excluído."); desenhar();
       } catch(e){ toast("Não consegui excluir: " + e.message, 6000); }
     };
-    if (r) $("#pMarcar",f).onclick = () => { fechar(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p.nome, tipo:sugereTipo(p) }); };
+    // Pedidos e conversas deste paciente (os mais novos primeiro)
+    if (r) loja.pedidosDo(p.id).then(ps => { if (!ps.length) return;
+      $("#pPeds",f).innerHTML = `<h3>Pedidos (${ps.length})</h3><div class="lista">${ps.slice(0,20).map(x=>`<button class="pac" data-pp="${x.id}"><span><b>${esc(TIPOS_PED[x.tipo]||x.tipo)}</b> <span class="mini">${esc(x.descricao||"")}</span></span><span class="mini">${partes(new Date(x.criado_em)).br} · ${esc(SIT_PED[x.situacao]||x.situacao)}</span></button>`).join("")}</div>`;
+      f.querySelectorAll("[data-pp]").forEach(b => b.onclick = () => verPedido(ps.find(x=>x.id===b.dataset.pp))); }).catch(()=>{});
+    if (r) $("#pMarcar",f).onclick = () => { fechar(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p.nome, paciente_id:p.id, tipo:sugereTipo(p) }); };
     $("#pSalvar",f).onclick = () => acao($("#pSalvar",f), async () => {
       const novo = { ...(p.id?{id:p.id}:{}), origem: p.origem || "manual" };
       f.querySelectorAll("[data-k]").forEach(i => novo[i.dataset.k] = i.value.trim() || null);
@@ -1449,6 +1485,7 @@ function mostrarPedido(f, ped, fechar){
       const durV = ped.duracao_min || durTipo($("#vTipo",f)?.value);
       const ini = dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf = await ocupado(ini, null, durV);
       if (conf && !confirm(`Já tem ${conf} nesse horário. Marcar mesmo assim?`)) return;
+      if (!noExpediente(h, durV) && !confirm(`${horaBonita(h)} a ${horaBonita(hhmm(minutos(h)+durV))} fica fora do horário de atendimento. Marcar assim mesmo?`)) return;
       const blq = bloqueioEm(d, h, durV); if (blq && !confirm(`Horário bloqueado (${blq}). Marcar mesmo assim?`)) return;
       await loja.salvarConsulta({ paciente_id:pac?.id||null, paciente_nome:nome, inicio:ini.toISOString(), duracao_min:durV, status:"agendada", tipo:$("#vTipo",f)?.value||null, observacao:ped.observacao||null, origem:"voz" });
       toast(`Marcado (${(TIPOS[$("#vTipo",f)?.value]||"consulta").toLowerCase()}): ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d;
@@ -1464,6 +1501,7 @@ function mostrarPedido(f, ped, fechar){
       if (ped.acao==="desmarcar"){ await loja.salvarConsulta({ id:alvo.id, status:"cancelada" }); toast(`Desmarcado: ${nome}.`); }
       else { if (!d||!h) return toast("Falta o novo dia ou hora.");
         const ini=dataHora(d,h); if (ini < new Date()) return toast("Não dá para marcar consulta em dia ou hora que já passou. Confira a data.", 6000); const conf=await ocupado(ini, alvo.id, alvo.duracao_min||DUR_C); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
+        if (!noExpediente(h, alvo.duracao_min||DUR_C) && !confirm(`${horaBonita(h)} fica fora do horário de atendimento. Remarcar assim mesmo?`)) return;
         const blq = bloqueioEm(d, h, alvo.duracao_min||DUR_C); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
         await loja.salvarConsulta({ id:alvo.id, inicio:ini.toISOString(), status:"agendada", ...zeraAvisos }); toast(`Remarcado: ${nome}, ${nomeDia(d)} às ${horaBonita(h)}.`, 4500); dia=d; }
     }
@@ -1538,9 +1576,7 @@ addEventListener("resize", () => { if (ehLargo()!==largoAntes){ largoAntes=ehLar
 $("#buscaPac").oninput = desenharPacientes;
 $("#filtroPac").onchange = desenharPacientes;
 // "Sem consulta desde": data escolhida no calendário ou atalhos (meses para trás a partir de hoje)
-const mesesAtras = (n) => { const [a,m,d] = hojeISO().split("-").map(Number); const t = new Date(Date.UTC(a, m-1-n, 1));
-  const ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth()+1, 0)).getUTCDate();
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,"0")}-${String(Math.min(d,ult)).padStart(2,"0")}`; };
+const mesesAtras = (n) => menosMeses(hojeISO(), n);
 $("#dataDesde").value = mesesAtras(12);
 $("#dataDesde").onchange = desenharPacientes;
 $("#semMarcada").onchange = desenharPacientes;
@@ -1548,7 +1584,8 @@ document.querySelectorAll("[data-atras]").forEach(b => b.onclick = () => { $("#d
 $("#novoPac").onclick = () => formPaciente({});
 $("#novaCons").onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0] });
 $("#backup").onclick = async () => {
-  const dados = await loja.tudo(); const a=document.createElement("a");
+  let dados; try { dados = await loja.tudo(); } catch(e){ return toast("O backup não foi baixado: "+e.message, 6000); }
+  const a=document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(dados,null,1)],{type:"application/json"}));
   a.download = `agenda-backup-${hojeISO()}.json`; a.click(); toast("Arquivo baixado. Guarde no Google Drive do consultório.");
 };
@@ -1570,7 +1607,7 @@ const TRIAGEM = [
   "Começou algum remédio novo receitado por outro médico?",
   "Precisou ir ao pronto-socorro ou de internação?",
   "Teve pensamento de se machucar ou de não querer viver?",
-  "(Mulheres) Está grávida, amamentando ou planejando engravidar?",
+  "Se for o caso, está grávida, amamentando ou planejando engravidar?",
 ];
 // CVV 188: conferido em 18/12/2026 (cvv.org.br e gov.br/saude): gratuito, 24 h, todo o Brasil. Texto ainda depende do Dr. Walmir aprovar.
 const TXT_URG = "Se for uma situação de urgência, procure agora o pronto-socorro mais próximo ou ligue para o SAMU (192). Em caso de sofrimento emocional ou pensamento de se machucar, ligue também para o CVV (188), que atende 24 horas. Vou avisar o Dr. Walmir assim que possível.";
@@ -1578,7 +1615,6 @@ const TXT_PERG = () => "Para o Dr. Walmir avaliar o pedido de receita, responda 
 const dataBR = (iso) => iso ? iso.split("-").reverse().join("/") : "";
 // Dias úteis: pula sábado, domingo e feriados da agenda.
 function somaDiasUteis(iso, n){ let d=iso; while (n>0){ d=somaDias(d,1); const s=diaSemana(d); if (s!==0 && s!==6 && !feriado(d)) n--; } return d; }
-const pacDoNome = (nome) => cachePac.find(x => semAcento(x.nome).trim()===semAcento(String(nome||"")).trim()) || null;
 let cachePed = [];
 const urgAbertas = () => cachePed.filter(x => x.urgencia && !x.urgencia_ciente_em);
 const pedAbertos = () => cachePed.filter(x => ["responder","medico","pronto"].includes(x.situacao));
@@ -1594,8 +1630,7 @@ function regraPedido(p, tipo, mudou){
       resposta:TXT_PERG() };
   }
   if (tipo==="relatorio"){
-    const lim6 = new Date(); lim6.setMonth(lim6.getMonth()-6);
-    if (!r.ultima || r.ultima < partes(lim6).iso) return { situacao:"consulta", ult, aviso:"Mais de 6 meses desde a última consulta: precisa de nova consulta antes do relatório.",
+    if (!r.ultima || r.ultima < menosMeses(hojeISO(), 6)) return { situacao:"consulta", ult, aviso:"Mais de 6 meses desde a última consulta: precisa de nova consulta antes do relatório.",
       resposta:"Para fazer o relatório, o Dr. Walmir precisa de uma nova consulta, porque a última foi há mais de 6 meses. Posso ver um horário?" };
     const prazo = somaDiasUteis(hojeISO(), 20);
     return { situacao:"medico", ult, prazo: mudou ? null : prazo, relat:true,
@@ -1613,7 +1648,7 @@ function regraPedido(p, tipo, mudou){
 
 async function copiar(txt){ try { await navigator.clipboard.writeText(txt); toast("Copiado. Cole no WhatsApp."); } catch { toast("Não deu para copiar; selecione o texto e copie."); } }
 
-async function salvarPedido(x){ x.atualizado_em = new Date().toISOString(); const r = await loja.salvarPedido(x); if (x.urgencia && r?.id) urgVistas.add(r.id); cachePed = await loja.pedidos().catch(()=>cachePed); return r; }
+async function salvarPedido(x){ x.atualizado_em = new Date().toISOString(); const r = await loja.salvarPedido(x); if (x.urgencia && r?.id && !r.urgencia_ciente_em) urgVistas.add(r.id); cachePed = await loja.pedidos().catch(()=>cachePed); return r; }
 
 function formPedido(){
   abrirModal(`<h2>Novo pedido</h2>
@@ -1627,22 +1662,24 @@ function formPedido(){
     let regra = null, triMem = [], respMem = null, respBase = null;
     $("#qUrgP",f).textContent = TXT_URG;
     const atualiza = () => {
-      const p = pacDoNome($("#qNome",f).value), tipo = $("#qTipo",f).value, mudou = $("#qMud",f)?.checked || false;
+      const iguais = iguaisNome($("#qNome",f).value), qual = $("#qQual",f)?.value;
+      const p = pacPorNome($("#qNome",f).value, qual), tipo = $("#qTipo",f).value, mudou = $("#qMud",f)?.checked || false;
       if (f.querySelector("[data-tri]")) triMem = [...f.querySelectorAll("[data-tri]")].map(t=>t.value);
       respMem = $("#qResp",f) ? $("#qResp",f).value : null;
-      const base = regraPedido(p, tipo, mudou);
+      // Homônimos: sem escolher qual é, a regra dos 90 dias/6 meses não se aplica.
+      const base = iguais.length>1 && !p ? { situacao:"medico", ult:"", aviso:"Há mais de um cadastro com esse nome. Escolha qual é.", resposta:"" } : regraPedido(p, tipo, mudou);
       regra = (respMem !== null && respBase === base.resposta) ? { ...base, resposta: respMem } : base; respBase = base.resposta;
       $("#qUrgTxt",f).classList.toggle("oculto", !$("#qUrg",f).checked);
-      $("#qRegra",f).innerHTML = `<div class="aviso">${!p && $("#qNome",f).value.trim() ? "Paciente sem cadastro. " : ""}${esc(regra.ult)}<br><b>${esc(regra.aviso)}</b></div>
+      $("#qRegra",f).innerHTML = `${iguais.length>1 ? `<div class="campo"><label>Qual paciente</label><select id="qQual"><option value="">Escolha</option>${iguais.map(x=>`<option value="${x.id}" ${x.id===p?.id?"selected":""}>${esc(x.nome)}${x.nascimento?`, nasc. ${br(x.nascimento)}`:""}${x.telefone?`, ${fmtTel(x.telefone)}`:""}</option>`).join("")}</select></div>` : ""}<div class="aviso">${!p && iguais.length<2 && $("#qNome",f).value.trim() ? "Paciente sem cadastro. " : ""}${esc(regra.ult)}<br><b>${esc(regra.aviso)}</b></div>
         ${regra.relat ? `<label class="marca"><input type="checkbox" id="qMud" ${mudou?"checked":""}> O paciente contou mudança do quadro desde a última consulta</label>` : ""}
         ${regra.resposta ? `<div class="campo"><label>Resposta ao paciente</label><textarea id="qResp" rows="${Math.min(12, regra.resposta.split("\n").length+2)}">${esc(regra.resposta)}</textarea>
           <div class="botoes" style="justify-content:flex-start;margin-top:4px"><button class="bt peq" id="qCop">Copiar resposta</button>
           ${regra.situacao==="consulta" ? `<button class="bt peq" id="qMarcar">Marcar consulta</button>` : ""}</div></div>` : ""}
         ${regra.triagem ? `<h3>Respostas do paciente</h3>${TRIAGEM.map((q,i)=>`<div class="campo"><label>${i+1}. ${esc(q)}</label><textarea rows="1" data-tri="${i}">${esc(triMem[i]||"")}</textarea></div>`).join("")}
           <p class="mini">Resposta que indique risco (pensamento de se machucar, piora forte): marque "Possível urgência" acima, sem esperar o médico.</p>` : ""}`;
-      $("#qMud",f)?.addEventListener("change", atualiza);
+      $("#qMud",f)?.addEventListener("change", atualiza); $("#qQual",f)?.addEventListener("change", atualiza);
       if ($("#qCop",f)) $("#qCop",f).onclick = () => copiar($("#qResp",f).value);
-      if ($("#qMarcar",f)) $("#qMarcar",f).onclick = () => { const nome=$("#qNome",f).value.trim(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:nome, tipo: p ? sugereTipo(p) : "primeira" }); };
+      if ($("#qMarcar",f)) $("#qMarcar",f).onclick = () => { const nome=$("#qNome",f).value.trim(); formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:nome, paciente_id:p?.id||null, tipo: p ? sugereTipo(p) : "primeira" }); };
     };
     $("#qNome",f).addEventListener("change", atualiza); $("#qNome",f).addEventListener("blur", atualiza);
     $("#qTipo",f).onchange = atualiza; $("#qUrg",f).onchange = atualiza; atualiza();
@@ -1650,7 +1687,9 @@ function formPedido(){
     $("#qCanc",f).onclick = fechar;
     $("#qOk",f).onclick = async () => {
       const nome = $("#qNome",f).value.trim(); if (!nome) return toast("Escreva o nome do paciente.");
-      const p = pacDoNome(nome), tipo = $("#qTipo",f).value, urg = $("#qUrg",f).checked;
+      const p = pacPorNome(nome, $("#qQual",f)?.value);
+      if (!p && iguaisNome(nome).length>1) { atualiza(); return toast("Há mais de um cadastro com esse nome. Escolha qual é.", 5000); }
+      const tipo = $("#qTipo",f).value, urg = $("#qUrg",f).checked;
       const tri = [...f.querySelectorAll("[data-tri]")].map((t,i)=>({ pergunta:TRIAGEM[i], resposta:t.value.trim() })).filter(x=>x.resposta);
       const x = { paciente_id:p?.id||null, paciente_nome:p?.nome||nome, tipo, descricao:$("#qDesc",f).value.trim()||null,
         triagem: tri.length ? tri : null, mudou_quadro: regra.relat ? ($("#qMud",f)?.checked||false) : null,
@@ -1682,7 +1721,7 @@ function verPedido(x){
     let sit = x.situacao;
     f.querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { sit=b.dataset.sit; f.querySelectorAll("[data-sit]").forEach(y=>y.classList.toggle("ativo", y===b)); });
     if ($("#vCiente",f)) $("#vCiente",f).onclick = async () => { try { await salvarPedido({ id:x.id, urgencia_ciente_em:new Date().toISOString() }); fechar(); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } };
-    if ($("#vMarcar",f)) $("#vMarcar",f).onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:x.paciente_nome, tipo: p ? sugereTipo(p) : "primeira" });
+    if ($("#vMarcar",f)) $("#vMarcar",f).onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p?.nome||x.paciente_nome, paciente_id:x.paciente_id, tipo: p ? sugereTipo(p) : "primeira" });
     $("#vFechar",f).onclick = fechar;
     if ($("#vPronta",f)) $("#vPronta",f).onclick = () => { $("#vResp",f).value = regraPedido(p, x.tipo, x.mudou_quadro).resposta; };
     if ($("#vEnviar",f)) $("#vEnviar",f).onclick = async () => {
@@ -1694,7 +1733,7 @@ function verPedido(x){
       catch(e){ b.disabled = false; toast("Não enviou: "+e.message, 7000); }
     };
     $("#vApagar",f).onclick = async () => { if (!confirm("Apagar este pedido?")) return; try { await loja.apagarPedido(x.id); cachePed = cachePed.filter(y=>y.id!==x.id); fechar(); desenhar(); } catch(e){ toast("Não apagou: "+e.message, 6000); } };
-    $("#vOk",f).onclick = async () => { try { await salvarPedido({ id:x.id, situacao:sit, decisao:$("#vDec",f).value.trim()||null }); fechar(); desenhar(); } catch(e){ toast("Não salvou: "+e.message, 6000); } };
+    $("#vOk",f).onclick = async () => { try { await salvarPedido({ id:x.id, ...(sit!==x.situacao ? { situacao:sit } : {}), decisao:$("#vDec",f).value.trim()||null }); fechar(); desenhar(); } catch(e){ toast("Não salvou: "+e.message, 6000); } };
   });
 }
 
@@ -1729,6 +1768,8 @@ function avisoUrgencia(){
     <button class="bt peq" data-uabrir="${x.id}">Abrir</button><button class="bt peq" data-uciente="${x.id}">Ciente</button></div>`).join("");
   fx.querySelectorAll("[data-uabrir]").forEach(b => b.onclick = () => verPedido(cachePed.find(x=>x.id===b.dataset.uabrir)));
   fx.querySelectorAll("[data-uciente]").forEach(b => b.onclick = async () => { try { await salvarPedido({ id:b.dataset.uciente, urgencia_ciente_em:new Date().toISOString() }); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } });
+  // já teve Ciente: sai da memória, para um novo sinal de risco no mesmo pedido abrir a janela de novo
+  for (const id of [...urgVistas]) if (cachePed.some(x => x.id===id && x.urgencia_ciente_em)) urgVistas.delete(id);
   const novas = l.filter(x => !urgVistas.has(x.id));
   if (!novas.length) return;
   novas.forEach(x => urgVistas.add(x.id));
@@ -1751,6 +1792,7 @@ async function telaLogin(sb){
     <div class="campo"><label>E-mail</label><input id="lEmail" type="email" autocomplete="username"></div>
     <div class="campo"><label>Senha</label><input id="lSenha" type="password" autocomplete="current-password"></div>
     <div class="botoes"><button class="bt pri" id="lOk">Entrar</button></div>`, (f, fechar) => {
+      f.addEventListener("keydown", e => { if (e.key==="Enter" && e.target.matches("input")) $("#lOk",f).click(); });
       $("#lOk",f).onclick = async () => { const { error } = await sb.auth.signInWithPassword({ email:$("#lEmail",f).value.trim(), password:$("#lSenha",f).value });
         if (error) return toast("E-mail ou senha incorretos."); fechar(); res(); };
     }, true));
@@ -1762,9 +1804,19 @@ async function telaLogin(sb){
     loja = await lojaSupabase(); $("#selo").textContent = "Conectado";
     const { data } = await loja.sb.auth.getSession(); if (!data.session) await telaLogin(loja.sb);
     loja.sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.reload(); });
-    $("#btSair").classList.remove("oculto"); $("#btSair").onclick = async () => { await loja.sb.auth.signOut(); location.reload(); };
+    $("#btSair").classList.remove("oculto"); $("#btSair").onclick = async () => {
+      // Sai só deste aparelho (o login é o mesmo da secretária e do médico) e ele deixa de receber os avisos.
+      try { const s = pushPossivel() ? await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
+        if (s) { await loja.sairAparelho(s.endpoint).catch(console.error); await s.unsubscribe(); } } catch(e){ console.error(e); }
+      await loja.sb.auth.signOut({ scope:"local" }); location.reload(); };
   }
-  loja.ouvir(() => desenhar());
+  // Várias mudanças seguidas no banco = um redesenho só.
+  let tRed = null; loja.ouvir(() => { clearTimeout(tRed); tRed = setTimeout(desenhar, DEMO ? 0 : 400); });
+  // Celular que dormiu perde os avisos do servidor: ao voltar, recarrega. Virou o dia com a agenda em "hoje": acompanha.
+  let hojeVisto = hojeISO();
+  const reviver = () => { const h = hojeISO(); if (h!==hojeVisto){ if (dia===hojeVisto) dia = h; hojeVisto = h; } desenhar(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) reviver(); });
+  setInterval(() => { if (!document.hidden && !document.querySelector(".alvo")) reviver(); }, 5*60000);
   if (!Reconhecedor) $("#dicaMic").textContent = "Toque para digitar o pedido";
   await desenhar();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").then(() => ativarPush(false)).catch(()=>{});

@@ -1,9 +1,9 @@
 // Guarda a "casca" do app para abrir rápido; dados sempre vêm do servidor.
-const CACHE = "agenda-v27";
+const CACHE = "agenda-v28";
 const ARQS = ["./", "index.html", "config.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQS))));
 self.addEventListener("activate", (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))));
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("agenda-") && k !== CACHE).map((k) => caches.delete(k))))));
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   // a biblioteca do Supabase (versão fixa no jsDelivr) também fica guardada, para o app abrir com internet ruim
