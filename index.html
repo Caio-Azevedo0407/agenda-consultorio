@@ -459,7 +459,11 @@ function lojaDemo(){
 async function lojaSupabase(){
   const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm");
   const sb = createClient(CFG.supabaseUrl, CFG.supabaseAnon);
-  const ok = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
+  // sessão vencida (JWT expirado, 401): abre o login por cima da tela, sem recarregar, para não perder o que está digitado
+  const ehSessao = (e) => e.code==="PGRST301" || e.status===401 || /jwt|invalid token|not authenticated/i.test(e.message||"");
+  // funções do servidor: 401 ("faça login") é sessão vencida; 502 de erro da Meta repassado pelo responder NÃO é
+  const fnSessao = (r) => { if (r.error && r.error.context?.status===401) { sessaoVencida(); throw Object.assign(new Error("Sua sessão venceu. Entre de novo."), { sessao:true }); } };
+  const ok = (r) => { if (r.error) { if (ehSessao(r.error)) { sessaoVencida(); throw Object.assign(new Error("Sua sessão venceu. Entre de novo."), { sessao:true }); } throw new Error(r.error.message); } return r.data; };
   // O Supabase devolve no máximo 1.000 linhas por consulta: lê em páginas.
   const tabela = (t, salvar, apagar) => ({
     [t]: async () => todas(() => sb.from(t).select("*").order("criado_em").order("id")),
@@ -470,8 +474,9 @@ async function lojaSupabase(){
   const todas = async (fazer) => { const out=[]; for (let de=0;;de+=1000){ const d=ok(await fazer().range(de,de+999)); out.push(...d); if (d.length<1000) return out; } };
   return {
     sb,
-    async consultas(de, ate){ return ok(await sb.from("consultas").select("*, pacientes(id,nome,telefone,telefone2,contato_nome,sem_whatsapp)")
-      .gte("inicio", dataHora(de,"00:00").toISOString()).lte("inicio", dataHora(ate,"23:59").toISOString()).order("inicio")); },
+    // em páginas: o Supabase corta em 1.000 linhas e a janela de Pendências (90 dias) pode passar disso
+    async consultas(de, ate){ return todas(() => sb.from("consultas").select("*, pacientes(id,nome,telefone,telefone2,contato_nome,sem_whatsapp)")
+      .gte("inicio", dataHora(de,"00:00").toISOString()).lte("inicio", dataHora(ate,"23:59").toISOString()).order("inicio").order("id")); },
     async salvarConsulta(c){ const x={...c}; delete x.pacientes; x.atualizado_em=new Date().toISOString();
       // edição parcial = update (upsert exigiria todas as colunas obrigatórias)
       if (x.id) { const id=x.id; delete x.id; return ok(await sb.from("consultas").update(x).eq("id",id).select().single()); }
@@ -490,7 +495,7 @@ async function lojaSupabase(){
       const ms = await todas(() => sb.from("mensagens").select("consulta_id, situacao, erro, criado_em").not("consulta_id","is",null).gte("criado_em",desde).order("criado_em").order("id"));
       const ult = new Map(); for (const m of ms) ult.set(m.consulta_id, m);
       return [...ult.values()].filter(m => m.situacao==="falhou"); },
-    async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
+    async ia(corpo){ const r = await sb.functions.invoke("ia", { body: corpo }); fnSessao(r); if (r.error) throw new Error(r.error.message); if (r.data?.erro) throw new Error(r.data.erro); return r.data; },
     async estado(){ return Object.fromEntries(ok(await sb.from("config").select("chave,valor").in("chave",["ultima_rodada","ultimo_backup","envio_ativo","wa_conexao"])).map(c=>[c.chave,c.valor])); },
     async bloqueios(){ return ok(await sb.from("bloqueios").select("*").order("criado_em")); },
     async salvarBloqueio(b){ return ok(await sb.from("bloqueios").insert(b).select().single()); },
@@ -511,9 +516,9 @@ async function lojaSupabase(){
     async aparelhoTestes(endpoint, v){
       if (v === undefined) return (ok(await sb.from("push_aparelhos").select("testes").eq("endpoint", endpoint)) || [])[0]?.testes || false;
       ok(await sb.from("push_aparelhos").update({ testes:v }).eq("endpoint", endpoint)); },
-    async testarAviso(){ const r = await sb.functions.invoke("avisar", { body:{ teste:true } }); if (r.error) throw new Error(r.error.message); return r.data; },
+    async testarAviso(){ const r = await sb.functions.invoke("avisar", { body:{ teste:true } }); fnSessao(r); if (r.error) throw new Error(r.error.message); return r.data; },
     async responderWA(pedido_id, texto, situacao){ const r = await sb.functions.invoke("responder", { body:{ pedido_id, texto, situacao } });
-      if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).erro || m; } catch {} throw new Error(m); } return r.data; },
+      fnSessao(r); if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).erro || m; } catch {} throw new Error(m); } return r.data; },
     async historico(){ return todas(() => sb.from("consultas").select("id,paciente_id,paciente_nome,inicio,status,tipo,duracao_min,pago").order("inicio").order("id")); },
     async tudo(){ return { pacientes: await this.pacientes(), consultas: await todas(() => sb.from("consultas").select("*").order("id")), bloqueios: await this.bloqueios(), espera: await this.espera(), notas: await this.notas(), pedidos: await this.todosPedidos() }; },
     ouvir(f){ sb.channel("agenda").on("postgres_changes",{event:"*",schema:"public",table:"consultas"},f)
@@ -660,17 +665,20 @@ function trocarAba(a){
   desenhar();
 }
 
-let avisouRede = 0;
-async function desenhar(){ try { await desenharTudo(); }
-  catch(e){ if (Date.now()-avisouRede > 60000){ avisouRede = Date.now(); toast("Sem conexão com o servidor. A tela pode estar desatualizada.", 6000); } console.error(e); } }
+let avisouRede = 0, emLogin = false, saindo = false;
+async function sessaoVencida(){ if (emLogin || DEMO) return; emLogin = true;
+  try { await telaLogin(loja.sb); } finally { emLogin = false; } desenhar(); }
+const HTML_SEM_CONEXAO = `<div class="aviso">Sem conexão com o servidor agora. Confira a internet e tente de novo.<div class="botoes" style="justify-content:flex-start"><button class="bt pri" onclick="location.reload()">Tentar de novo</button></div></div>`;
+// devolve false se não conseguiu carregar
+async function desenhar(){ try { await desenharTudo(); return true; }
+  catch(e){ if (e.sessao) return false; if (Date.now()-avisouRede > 60000){ avisouRede = Date.now(); toast("Sem conexão com o servidor. A tela pode estar desatualizada.", 6000); } console.error(e); return false; } }
 async function desenharTudo(){
-  cachePac = await loja.pacientes();
-  cacheBloq = await loja.bloqueios().catch(()=>cacheBloq);
-  cacheHist = await loja.historico().catch(()=>cacheHist);
-  cacheEspera = await loja.espera().catch(()=>cacheEspera);
-  cacheNotas = await loja.notas().catch(()=>cacheNotas);
-  cachePed = await loja.pedidos().catch(()=>cachePed);
-  aplicarConfig(await loja.config().catch(()=>null));
+  // consultas ao banco em paralelo (antes uma de cada vez); só a lista de pacientes derruba a tela se falhar
+  const [pacs, bloq, hist, esp, nts, peds, cfg] = await Promise.all([loja.pacientes(),
+    loja.bloqueios().catch(()=>cacheBloq), loja.historico().catch(()=>cacheHist), loja.espera().catch(()=>cacheEspera),
+    loja.notas().catch(()=>cacheNotas), loja.pedidos().catch(()=>cachePed), loja.config().catch(()=>null)]);
+  cachePac = pacs; cacheBloq = bloq; cacheHist = hist; cacheEspera = esp; cacheNotas = nts; cachePed = peds;
+  aplicarConfig(cfg);
   contadores();
   if (abaAtual==="agenda") await desenharAgenda();
   if (abaAtual==="pacientes") desenharPacientes();
@@ -848,7 +856,8 @@ async function remarcarPara(c, d, h){
   if (ini<=new Date()) return toast("Esse horário já passou.", 5000);
   if (!confirm(`Remarcar ${nomeC(c)} para ${nomeDia(d)} às ${horaBonita(h)}?`)) return;
   if (!noExpediente(h, dur) && !confirm(`${horaBonita(h)} a ${horaBonita(hhmm(minutos(h)+dur))} fica fora do horário de atendimento. Remarcar assim mesmo?`)) return;
-  const conf = await ocupado(ini, c.id, dur); if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
+  let conf; try { conf = await ocupado(ini, c.id, dur); } catch(e){ return toast("Não consegui remarcar: "+e.message, 5000); }
+  if (conf && !confirm(`Já tem ${conf} nesse horário. Remarcar mesmo assim?`)) return;
   const blq = bloqueioEm(d, h, dur); if (blq && !confirm(`Horário bloqueado (${blq}). Remarcar mesmo assim?`)) return;
   try { await loja.salvarConsulta({ id:c.id, inicio:ini.toISOString(), ...zeraAvisos, status: statusAoMudar(c.status, ini) }); }
   catch(e){ return toast("Não consegui remarcar: "+e.message, 5000); }
@@ -1026,7 +1035,7 @@ function telaAjustes(){
     <p class="mini" id="aPushSit">${DEMO ? "Não funciona no modo demonstração." : "Conferindo..."}</p>
     ${DEMO ? "" : `<div class="botoes" style="justify-content:flex-start;margin-top:0"><button class="bt peq" id="aPush">Ativar neste aparelho</button><button class="bt peq" id="aPushT">Mandar aviso de teste</button></div>`}
     ${DEMO ? "" : `<h3>Testes da IA do WhatsApp</h3>
-    <p class="mini">Rodada automática todo dia às 3h e depois de cada mudança na IA: conversas de teste, nota de um avaliador independente e correção proposta.</p>
+    <p class="mini">Rodada automática toda quinta às 2h e depois de cada mudança na IA: conversas de teste, nota de um avaliador independente e correção proposta.</p>
     <div id="aTes" class="mini">Carregando...</div>
     <label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="aTesPush" style="width:auto"> Avisar neste aparelho quando terminar uma rodada</label>`}
     <div class="botoes"><button class="bt" id="aFechar">Fechar</button><button class="bt pri" id="aOk">Salvar</button></div>`, (f, fechar) => {
@@ -1065,7 +1074,9 @@ function telaAjustes(){
       if (!v[0][0] || !v[0][1] || minutos(v[0][1])<=minutos(v[0][0])) return toast("Confira o horário da manhã.");
       const per = [v[0]];
       if (v[1][0] || v[1][1]){ if (!v[1][0] || !v[1][1] || minutos(v[1][1])<=minutos(v[1][0]) || minutos(v[1][0])<minutos(v[0][1])) return toast("Confira o horário da tarde: começa depois do fim da manhã."); per.push(v[1]); }
-      const m = { duracao_primeira:p, duracao_consulta:cc, duracao_retorno:r, duracao_padrao:cc, expediente: per.map(x=>x.join("-")).join(","), valor_primeira: Number($("#aVP",f).value)||0, valor_consulta: Number($("#aVC",f).value)||0 };
+      const vals = [$("#aVP",f).value, $("#aVC",f).value].map(x => x==="" ? NaN : Number(x));
+      if (!vals.every(x => x>=0 && x<=100000)) return toast("Confira os valores em reais (só números, de 0 a 100000).");
+      const m = { duracao_primeira:p, duracao_consulta:cc, duracao_retorno:r, duracao_padrao:cc, expediente: per.map(x=>x.join("-")).join(","), valor_primeira: vals[0], valor_consulta: vals[1] };
       try { await loja.salvarConfig(m); } catch(e){ return toast("Não consegui salvar: "+e.message, 5000); }
       aplicarConfig(Object.fromEntries(Object.entries(m).map(([k,x])=>[k,String(x)]))); fechar(); toast("Ajustes salvos."); desenhar();
     };
@@ -1104,8 +1115,8 @@ function desenharPacientes(){
 const PEND_DIAS = 90;
 async function desenharPendencias(){
   const h = hojeISO();
-  const cs = (await loja.consultas(h, somaDias(h,PEND_DIAS))).filter(c => ["agendada","remarcar","confirmada"].includes(c.status) && new Date(c.inicio)>new Date());
-  const falhas = await loja.falhas().catch(()=>[]);
+  const [todasCs, falhas, est] = await Promise.all([loja.consultas(h, somaDias(h,PEND_DIAS)), loja.falhas().catch(()=>[]), loja.estado().catch(()=>null)]);
+  const cs = todasCs.filter(c => ["agendada","remarcar","confirmada"].includes(c.status) && new Date(c.inicio)>new Date());
   const pend = [];
   for (const c of cs){
     let motivo = null;
@@ -1118,7 +1129,7 @@ async function desenharPendencias(){
     if (motivo) pend.push({c, motivo});
   }
   // Saúde do servidor: lembretes, backup e cópia no Drive
-  const est = await loja.estado().catch(()=>null); const alertas = [];
+  const alertas = [];
   if (est){
     const quando = (v) => v ? new Date(String(v).split(" ")[0]) : null;
     const hrs = (d) => d ? (Date.now()-d.getTime())/3.6e6 : Infinity;
@@ -1228,7 +1239,8 @@ async function formConsulta(c){
       $("#fHist",f).innerHTML = `<details class="mini" style="margin:0 0 8px"><summary>Histórico (${hs.length})</summary><ul style="margin:4px 0 0;padding-left:18px">${hs.map(h=>`<li>${q(h.em)}: ${esc(txt(h))}${h.origem==="paciente"?" (pelo paciente)":""}</li>`).join("")}</ul></details>`; }).catch(()=>{});
     if (!novo) $("#fApagar",f).onclick = async () => { if (!confirm("Apagar esta consulta? Para guardar o registro, prefira a situação Cancelada.")) return;
       try { await loja.apagarConsulta(c.id); } catch(e){ return toast("Não consegui apagar: "+e.message, 5000); } fechar(); desenhar(); };
-    $("#fSalvar",f).onclick = async () => {
+    // acao(): segura o clique duplo desde o primeiro toque (antes o botão só travava depois da checagem de conflito)
+    $("#fSalvar",f).onclick = () => acao($("#fSalvar",f), async () => {
       const nome = $("#fNome",f).value.trim(); if (!nome) return toast("Falta o nome do paciente.");
       if (!$("#fData",f).value || !$("#fHora",f).value) return toast("Falta o dia ou a hora.");
       // Homônimos: mantém o cadastro já ligado; sem ele, fica sem cadastro e a escolha é feita em Pendências.
@@ -1236,7 +1248,7 @@ async function formConsulta(c){
       if (iguaisNome(nome).length > 1 && !ex) toast("Há mais de um cadastro com esse nome. Escolha qual em Pendências.", 6000);
       const ini = dataHora($("#fData",f).value, $("#fHora",f).value), dur = Number($("#fDur",f).value)||DUR_C;
       if (st!=="cancelada"){
-        const conflito = await ocupado(ini, c.id, dur);
+        let conflito; try { conflito = await ocupado(ini, c.id, dur); } catch(e){ return toast("Não consegui salvar: "+e.message, 5000); }
         if (conflito && !confirm(`Já tem ${conflito} nesse horário. Marcar mesmo assim?`)) return;
       }
       const blq = bloqueioEm($("#fData",f).value, $("#fHora",f).value, dur);
@@ -1266,7 +1278,7 @@ async function formConsulta(c){
       if (status==="cancelada" && c.status!=="cancelada" && cacheEspera.length) toast(`Consulta cancelada. Há ${cacheEspera.length} na lista de espera para essa vaga.`, 6000);
       else toast("Consulta salva.");
       desenhar();
-    };
+    }, "Não consegui salvar");
   });
 }
 
@@ -1522,15 +1534,25 @@ function interpretarLocal(texto){
   const DS = {domingo:0,segunda:1,terca:2,quarta:3,quinta:4,sexta:5,sabado:6};
   const MESES = {janeiro:1,fevereiro:2,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
   const datas = [], horas = [];
+  // horas por extenso ("duas e meia da tarde", "três horas") viram "2h30", "3h" antes da leitura das horas
+  const NUM = { uma:1,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12 };
+  t = t.replace(/\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)( horas?)?( e meia| e trinta| e quinze| e um quarto| e quarenta e cinco)?(?= (?:da manha|da tarde|da noite)\b)|\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)( horas?)?( e meia| e trinta| e quinze| e um quarto| e quarenta e cinco)\b|\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) horas?\b/g,
+    (m,a1,h1,m1,a2,h2,m2,a3) => { const n = NUM[a1||a2||a3], suf = m1||m2||"";
+      return `${n}h${/meia|trinta/.test(suf)?"30":/quinze|um quarto/.test(suf)?"15":/quarenta/.test(suf)?"45":""} `; });
+  // "semana que vem" / "próxima semana": o dia da semana falado vale a partir da próxima segunda-feira
+  const proxSemana = /\b(semana que vem|proxima semana)\b/.test(t);
+  t = t.replace(/\b(da |na |pra |para a |a )?(semana que vem|proxima semana)\b/g, " ");
+  const segProx = somaDias(h0, (8 - diaSemana(h0)) % 7 || 7);
   t = t.replace(/\bdepois de amanha\b/g, () => (datas.push(somaDias(h0,2))," ")).replace(/\bamanha\b/g, () => (datas.push(somaDias(h0,1))," ")).replace(/\bhoje\b/g, () => (datas.push(h0)," "));
   t = t.replace(/\b(?:na |no |dia )?(\d{1,2})\s*(?:\/|de\s+)(\d{1,2}|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g, (_,d,m) => {
     const mm = MESES[m] || Number(m); let a = Number(h0.slice(0,4)); let iso = `${a}-${String(mm).padStart(2,"0")}-${String(d).padStart(2,"0")}`; if (iso<h0) iso = `${a+1}${iso.slice(4)}`; datas.push(iso); return " "; });
   t = t.replace(/\bdia (\d{1,2})\b/g, (_,d) => { let iso = h0.slice(0,8)+String(d).padStart(2,"0"); if (iso<h0){ const [a,m]=h0.split("-").map(Number); iso = m===12?`${a+1}-01-${String(d).padStart(2,"0")}`:`${a}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; } datas.push(iso); return " "; });
   t = t.replace(/\b(?:na |no |pra |para )?(?:proxim[oa] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?( que vem)?\b/g, (_,n,qv) => {
+    if (proxSemana){ datas.push(somaDias(segProx, (DS[n] + 6) % 7)); return " "; }
     let k = (DS[n] - diaSemana(h0) + 7) % 7 || 7;  datas.push(somaDias(h0,k)); return " "; });
   t = t.replace(/\bmeio[ -]dia\b/g, () => (horas.push("12:00")," "));
   t = t.replace(/\b(?:as |a |para as |pras |pra )?(\d{1,2})(?:[:h ](\d{2}))?\s*(?:h\b|horas?\b)?\s*(da manha|da tarde|da noite)?\b/g, (m,h,mi,per) => {
-    if (!/(\bas\b|\bh\b|hora|:|da |pras|pra )/.test(m)) return m; let H=Number(h); if (H>23) return m;
+    if (!/(\bas\b|\bh\b|\dh|hora|:|da |pras|pra )/.test(m)) return m; let H=Number(h); if (H>23) return m;
     if (per==="da tarde"||per==="da noite"){ if (H<12) H+=12; } else if (!per && H>=1 && H<=7) H+=12;
     horas.push(`${String(H).padStart(2,"0")}:${mi||"00"}`); return " "; });
   if (ped.acao==="remarcar"){ ped.nova_data = datas.at(-1)||null; ped.data = datas.length>1?datas[0]:null; ped.nova_hora = horas.at(-1)||null; ped.hora = horas.length>1?horas[0]:null; }
@@ -1685,7 +1707,8 @@ function formPedido(){
     $("#qTipo",f).onchange = atualiza; $("#qUrg",f).onchange = atualiza; atualiza();
     $("#qUrgCop",f).onclick = () => copiar(TXT_URG);
     $("#qCanc",f).onclick = fechar;
-    $("#qOk",f).onclick = async () => {
+    // acao(): trava o botão no primeiro toque (clique duplo gravava o pedido duas vezes) e destrava se falhar
+    $("#qOk",f).onclick = () => acao($("#qOk",f), async () => {
       const nome = $("#qNome",f).value.trim(); if (!nome) return toast("Escreva o nome do paciente.");
       const p = pacPorNome(nome, $("#qQual",f)?.value);
       if (!p && iguaisNome(nome).length>1) { atualiza(); return toast("Há mais de um cadastro com esse nome. Escolha qual é.", 5000); }
@@ -1696,7 +1719,7 @@ function formPedido(){
         urgencia:urg, situacao: urg ? "medico" : regra.situacao, prazo: regra.prazo || null };
       try { await salvarPedido(x); fechar(); toast(urg ? "Pedido salvo. O aviso de urgência aparece em todas as telas até alguém marcar Ciente." : "Pedido salvo."); desenhar(); }
       catch(e){ toast("Não salvou: "+e.message, 6000); }
-    };
+    });
   });
 }
 
@@ -1704,6 +1727,8 @@ function verPedido(x){
   if (!x) return desenhar();
   const p = x.paciente_id ? cachePac.find(y=>y.id===x.paciente_id) : null;
   const r = p ? resumoPaciente(p) : null;
+  // sem paciente vinculado (número desconhecido, homônimo) a regra de 90 dias/6 meses não vale: sem resposta pronta
+  const pronta = p ? regraPedido(p, x.tipo, x.mudou_quadro) : null;
   abrirModal(`<h2>${esc(TIPOS_PED[x.tipo]||x.tipo)}: ${esc(x.paciente_nome)}</h2>
     <p class="mini" style="margin-top:-6px">Pedido de ${new Date(x.criado_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})} · ${esc(SIT_PED[x.situacao]||x.situacao)}${x.prazo?` · prazo ${dataBR(x.prazo)}`:""}<br>
       ${r?.ultima ? `Última consulta: ${dataBR(r.ultima)} (há ${r.dias} dias)` : "Sem consulta registrada"}${r?.prox ? ` · próxima: ${partes(new Date(r.prox.inicio)).dm}` : ""}</p>
@@ -1712,7 +1737,7 @@ function verPedido(x){
     ${x.mudou_quadro ? `<p><b>O paciente contou mudança do quadro.</b></p>` : ""}
     ${x.conversa?.length ? `<h3>Conversa no WhatsApp</h3><div class="conversa">${x.conversa.map(m=>`<div class="bal ${m.de==="paciente"?"bp":"bc"}"><span class="mini">${m.de==="paciente"?"Paciente":m.auto?"Resposta automática":"Clínica"} · ${new Date(m.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}</span>${esc(m.texto)}</div>`).join("")}</div>` : ""}
     ${x.origem==="whatsapp" && x.telefone ? `<div class="campo"><label>Responder pelo WhatsApp da clínica</label><textarea id="vResp" rows="4" placeholder="Escreva ou use a resposta pronta"></textarea>
-      <div class="botoes" style="justify-content:flex-start;margin-top:4px">${regraPedido(p, x.tipo, x.mudou_quadro).resposta ? `<button class="bt peq" id="vPronta">Usar resposta pronta</button>` : ""}<button class="bt peq pri" id="vEnviar">Enviar pelo WhatsApp</button></div>
+      <div class="botoes" style="justify-content:flex-start;margin-top:4px">${pronta?.resposta ? `<button class="bt peq" id="vPronta">Usar resposta pronta</button>` : ""}<button class="bt peq pri" id="vEnviar">Enviar pelo WhatsApp</button></div>
       <p class="mini">Sai do número da clínica. Só funciona até 24 h depois da última mensagem do paciente; depois disso, responda pelo celular.</p></div>` : ""}
     ${x.triagem?.length ? `<h3>Triagem da receita</h3><dl class="tri">${x.triagem.map(t=>`<dt>${esc(t.pergunta)}</dt><dd>${esc(t.resposta)}</dd>`).join("")}</dl>` : ""}
     <div class="campo"><label>Decisão do Dr. Walmir / anotação</label><textarea id="vDec" rows="3">${esc(x.decisao||"")}</textarea></div>
@@ -1723,12 +1748,12 @@ function verPedido(x){
     if ($("#vCiente",f)) $("#vCiente",f).onclick = async () => { try { await salvarPedido({ id:x.id, urgencia_ciente_em:new Date().toISOString() }); fechar(); desenhar(); } catch(e){ toast("Não salvou o Ciente: "+e.message, 6000); } };
     if ($("#vMarcar",f)) $("#vMarcar",f).onclick = () => formConsulta({ data:dia, hora:slotsDoDia()[0], paciente_nome:p?.nome||x.paciente_nome, paciente_id:x.paciente_id, tipo: p ? sugereTipo(p) : "primeira" });
     $("#vFechar",f).onclick = fechar;
-    if ($("#vPronta",f)) $("#vPronta",f).onclick = () => { $("#vResp",f).value = regraPedido(p, x.tipo, x.mudou_quadro).resposta; };
+    if ($("#vPronta",f)) $("#vPronta",f).onclick = () => { $("#vResp",f).value = pronta.resposta; };
     if ($("#vEnviar",f)) $("#vEnviar",f).onclick = async () => {
       const t = $("#vResp",f).value.trim(); if (!t) return toast("Escreva a resposta.");
       const b = $("#vEnviar",f); b.disabled = true;
       // depois de responder, sai de "Responder no WhatsApp" para a situação escolhida (ou "Em andamento")
-      const nova = sit==="responder" ? (x.tipo==="outro" ? "preparo" : regraPedido(p, x.tipo, x.mudou_quadro).situacao || "preparo") : sit;
+      const nova = sit==="responder" ? (x.tipo==="outro" || !pronta ? "preparo" : pronta.situacao || "preparo") : sit;
       try { await loja.responderWA(x.id, t, nova); toast("Enviado pelo WhatsApp."); cachePed = await loja.pedidos().catch(()=>cachePed); fechar(); desenhar(); }
       catch(e){ b.disabled = false; toast("Não enviou: "+e.message, 7000); }
     };
@@ -1803,12 +1828,12 @@ async function telaLogin(sb){
   else {
     loja = await lojaSupabase(); $("#selo").textContent = "Conectado";
     const { data } = await loja.sb.auth.getSession(); if (!data.session) await telaLogin(loja.sb);
-    loja.sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.reload(); });
+    loja.sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { if (!saindo && document.querySelector("#modais .modal")) sessaoVencida(); else location.reload(); } });
     $("#btSair").classList.remove("oculto"); $("#btSair").onclick = async () => {
       // Sai só deste aparelho (o login é o mesmo da secretária e do médico) e ele deixa de receber os avisos.
       try { const s = pushPossivel() ? await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null;
         if (s) { await loja.sairAparelho(s.endpoint).catch(console.error); await s.unsubscribe(); } } catch(e){ console.error(e); }
-      await loja.sb.auth.signOut({ scope:"local" }); location.reload(); };
+      saindo = true; await loja.sb.auth.signOut({ scope:"local" }); location.reload(); };
   }
   // Várias mudanças seguidas no banco = um redesenho só.
   let tRed = null; loja.ouvir(() => { clearTimeout(tRed); tRed = setTimeout(desenhar, DEMO ? 0 : 400); });
@@ -1818,10 +1843,10 @@ async function telaLogin(sb){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) reviver(); });
   setInterval(() => { if (!document.hidden && !document.querySelector(".alvo")) reviver(); }, 5*60000);
   if (!Reconhecedor) $("#dicaMic").textContent = "Toque para digitar o pedido";
-  await desenhar();
+  if (!(await desenhar()) && !cachePac.length && !emLogin) $("#agenda").innerHTML = HTML_SEM_CONEXAO;
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").then(() => ativarPush(false)).catch(()=>{});
 } catch (e) {
-  $("#agenda").innerHTML = `<div class="aviso">Sem conexão com o servidor agora. Confira a internet e tente de novo.<div class="botoes" style="justify-content:flex-start"><button class="bt pri" onclick="location.reload()">Tentar de novo</button></div></div>`;
+  $("#agenda").innerHTML = HTML_SEM_CONEXAO;
 } })();
 </script>
 </body>
