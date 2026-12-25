@@ -1534,22 +1534,35 @@ function interpretarLocal(texto){
   const DS = {domingo:0,segunda:1,terca:2,quarta:3,quinta:4,sexta:5,sabado:6};
   const MESES = {janeiro:1,fevereiro:2,marco:3,abril:4,maio:5,junho:6,julho:7,agosto:8,setembro:9,outubro:10,novembro:11,dezembro:12};
   const datas = [], horas = [];
-  // horas por extenso ("duas e meia da tarde", "três horas") viram "2h30", "3h" antes da leitura das horas
+  // Duração e "daqui a" não são horário: saem antes de qualquer conversão ("consulta de uma hora e meia", "daqui a duas horas").
+  const NP = "(?:uma|um|duas|dois|tres|quatro|cinco|seis|\\d{1,2})";
+  t = t.replace(new RegExp(`\\b(?:consulta|sessao|duracao|atendimento)\\s+(?:de|com|por|durando)\\s+${NP}\\s+horas?(?:\\s+e\\s+meia)?\\b|\\b${NP}\\s+horas?(?:\\s+e\\s+meia)?\\s+de\\s+(?:consulta|duracao|sessao|atendimento)\\b|\\bmeia hora\\b|\\b(?:daqui a|dentro de)\\s+(?:${NP}|meia)\\s*(?:horas?|minutos?)(?:\\s+e\\s+meia)?\\b`, "g"), " ");
+  // Horas por extenso ("duas e meia da tarde", "nove horas") viram "2h30", "9h". Na dúvida (duas e dez, dez para as três,
+  // nove horas e vinte, vinte e uma horas) não converte: a hora fica em branco para a secretária preencher.
   const NUM = { uma:1,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12 };
-  t = t.replace(/\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)( horas?)?( e meia| e trinta| e quinze| e um quarto| e quarenta e cinco)?(?= (?:da manha|da tarde|da noite)\b)|\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)( horas?)?( e meia| e trinta| e quinze| e um quarto| e quarenta e cinco)\b|\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze) horas?\b/g,
-    (m,a1,h1,m1,a2,h2,m2,a3) => { const n = NUM[a1||a2||a3], suf = m1||m2||"";
-      return `${n}h${/meia|trinta/.test(suf)?"30":/quinze|um quarto/.test(suf)?"15":/quarenta/.test(suf)?"45":""} `; });
-  // "semana que vem" / "próxima semana": o dia da semana falado vale a partir da próxima segunda-feira
-  const proxSemana = /\b(semana que vem|proxima semana)\b/.test(t);
-  t = t.replace(/\b(da |na |pra |para a |a )?(semana que vem|proxima semana)\b/g, " ");
+  const SUF = "e meia|e trinta|e quinze|e um quarto|e quarenta e cinco";
+  t = t.replace(new RegExp(`(?<!\\be )(?<!\\bpara as )(?<!\\bpra as )(?<!\\bpras )\\b(uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)( horas?)?( ${SUF})?\\b(?! e (?!(?:meia|trinta|quinze|um quarto|quarenta e cinco)\\b)\\S)`, "g"),
+    (m, w, hr, suf, off, str) => {
+      if (!(hr || suf || /^ (da manha|da tarde|da noite)\b/.test(str.slice(off + m.length)))) return m;
+      return `${NUM[w]}h${/meia|trinta/.test(suf||"")?"30":/quinze|um quarto/.test(suf||"")?"15":/quarenta/.test(suf||"")?"45":""} `; });
+  // "semana que vem" / "próxima semana" vale só para o dia da semana colado nela ("quinta da semana que vem").
+  // Solta na frase (sem dia da semana junto), os dias da semana ficam em branco.
+  const DIAS_RE = "domingo|segunda|terca|quarta|quinta|sexta|sabado";
+  const FRASE_SEM = "(?:da |na |pra |para a |a )?(?:semana que vem|proxima semana)";
+  const nSem = (t.match(/\b(?:semana que vem|proxima semana)\b/g)||[]).length;
+  const nColadas = (t.match(new RegExp(`\\b(?:${DIAS_RE})(?:-feira| feira)?(?: que vem)? ${FRASE_SEM}\\b|\\b(?:semana que vem|proxima semana),? (?:na |no |pra |para |de )?(?:${DIAS_RE})\\b`, "g"))||[]).length;
+  const semanaSolta = nSem > nColadas;
   const segProx = somaDias(h0, (8 - diaSemana(h0)) % 7 || 7);
   t = t.replace(/\bdepois de amanha\b/g, () => (datas.push(somaDias(h0,2))," ")).replace(/\bamanha\b/g, () => (datas.push(somaDias(h0,1))," ")).replace(/\bhoje\b/g, () => (datas.push(h0)," "));
   t = t.replace(/\b(?:na |no |dia )?(\d{1,2})\s*(?:\/|de\s+)(\d{1,2}|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g, (_,d,m) => {
     const mm = MESES[m] || Number(m); let a = Number(h0.slice(0,4)); let iso = `${a}-${String(mm).padStart(2,"0")}-${String(d).padStart(2,"0")}`; if (iso<h0) iso = `${a+1}${iso.slice(4)}`; datas.push(iso); return " "; });
   t = t.replace(/\bdia (\d{1,2})\b/g, (_,d) => { let iso = h0.slice(0,8)+String(d).padStart(2,"0"); if (iso<h0){ const [a,m]=h0.split("-").map(Number); iso = m===12?`${a+1}-01-${String(d).padStart(2,"0")}`:`${a}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; } datas.push(iso); return " "; });
-  t = t.replace(/\b(?:na |no |pra |para )?(?:proxim[oa] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?( que vem)?\b/g, (_,n,qv) => {
-    if (proxSemana){ datas.push(somaDias(segProx, (DS[n] + 6) % 7)); return " "; }
+  t = t.replace(new RegExp(`\\b(?:(semana que vem|proxima semana),? (?:na |no |pra |para |de )?)?(?:na |no |pra |para )?(?:proxim[oa] )?(${DIAS_RE})(?:-feira| feira)?( que vem)?(?: (?:da |na |pra |para a |a )?(semana que vem|proxima semana))?\\b`, "g"), (_,pre,n,qv,pos) => {
+    if (semanaSolta) return " ";
+    if (pre || pos){ datas.push(somaDias(segProx, (DS[n] + 6) % 7)); return " "; }
     let k = (DS[n] - diaSemana(h0) + 7) % 7 || 7;  datas.push(somaDias(h0,k)); return " "; });
+  t = t.replace(/\b(semana que vem|proxima semana)\b/g, " ");
+  t = t.replace(/\bmeio[ -]dia e meia\b/g, () => (horas.push("12:30")," "));
   t = t.replace(/\bmeio[ -]dia\b/g, () => (horas.push("12:00")," "));
   t = t.replace(/\b(?:as |a |para as |pras |pra )?(\d{1,2})(?:[:h ](\d{2}))?\s*(?:h\b|horas?\b)?\s*(da manha|da tarde|da noite)?\b/g, (m,h,mi,per) => {
     if (!/(\bas\b|\bh\b|\dh|hora|:|da |pras|pra )/.test(m)) return m; let H=Number(h); if (H>23) return m;
