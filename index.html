@@ -1637,6 +1637,7 @@ const TRIAGEM = [
   "Qual remédio precisa e em que dose está tomando hoje?",
   "Está tomando como foi receitado? Parou ou mudou algo por conta própria?",
   "Quando acaba o remédio que tem em casa?",
+  "Desde a última consulta, teve piora ou algo diferente do normal?",
   "Teve efeito colateral (sono, apetite, tremor, tontura, outro)?",
   "Começou algum remédio novo receitado por outro médico?",
   "Precisou ir ao pronto-socorro ou de internação?",
@@ -1658,7 +1659,8 @@ function regraPedido(p, tipo, mudou){
   const r = p ? resumoPaciente(p) : { ultima:null, dias:null };
   const ult = r.ultima ? `Última consulta: ${dataBR(r.ultima)} (há ${r.dias} dias).` : "Sem consulta registrada.";
   if (tipo==="receita"){
-    if (r.ultima===null || r.dias>90) return { situacao:"consulta", ult, aviso:"Mais de 90 dias desde a última consulta: oferecer consulta antes de renovar.",
+    if (r.ultima===null) return { situacao:"preparo", ult, aviso:"Sem data da última consulta na ficha: confira e preencha. Até 90 dias, o pedido vai ao Dr. Walmir; mais que isso, oferecer consulta.", resposta:"" };
+    if (r.dias>90) return { situacao:"consulta", ult, aviso:"Mais de 90 dias desde a última consulta: oferecer consulta antes de renovar.",
       resposta:"Para renovar a receita, o Dr. Walmir precisa ver o senhor/a senhora em consulta, porque a última foi há mais de 90 dias. Posso ver um horário?" };
     return { situacao:"medico", ult, triagem:true, aviso:"Até 90 dias: mande as perguntas ao paciente, anote as respostas e o pedido vai ao Dr. Walmir decidir.",
       resposta:TXT_PERG() };
